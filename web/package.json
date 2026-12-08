@@ -19,9 +19,6 @@
     "test": "vitest run",
     "test:watch": "vitest"
   },
-  "optionalDependencies": {
-    "lightningcss-linux-x64-gnu": "1.33.0"
-  },
   "devDependencies": {
     "@eslint/js": "^10",
     "@fontsource/roboto-condensed": "^5.3.0",
