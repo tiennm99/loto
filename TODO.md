@@ -1,11 +1,7 @@
 # Next-session TODO
 
-Hand-off list as of 2026-10-12 (reconciled against the code after the
-2026-09-01 fix cycle). Covers both `web/` (SvelteKit PWA,
-deployed to GitHub Pages at the `/loto/` base) and `android/` (native
-Kotlin + Jetpack Compose app — the Capacitor wrapper was retired
-2026-08-31). Shipped plan folders are swept after release; residual and
-new items live here directly.
+Open work for `web/` (SvelteKit PWA, deployed to GitHub Pages at the
+`/loto/` base) and `android/` (native Kotlin + Jetpack Compose app).
 
 ## Highest leverage (start here)
 
@@ -22,8 +18,8 @@ Every item is device/emulator-only.
 - [ ] Back with bingo modal open → modal closes, app stays.
 - [ ] Back with settings open → sheet closes.
 - [ ] Back at root → Vietnamese exit dialog; "Ở lại" keeps state.
-- [ ] System font 200% → grid intact (Compose sp scaling); Settings →
-      Cỡ chữ bảng resizes; survives reload.
+- [ ] System font 200% → grid intact and its digits unchanged (they are
+      sized from the cell); Settings → Cỡ chữ bảng resizes; survives reload.
 - [ ] Gesture nav + status bar clear of the settings gear and footer.
 - [ ] Volume rocker during a call → media slider.
 - [ ] Launcher shows `Lô tô` with the brand icon; themed-icon mode tints it.
@@ -41,11 +37,6 @@ Every item is device/emulator-only.
 - [ ] Sideload onto real devices (API 24, 31, 36) and BlueStacks.
 - [ ] Store listing assets: feature graphic 1024×500, 2–8 phone
       screenshots, short (≤80) and full (≤4000) descriptions.
-
-**versionCode footgun (resolved 2026-08-31).** `android-release.yml` now
-fails fast when the tag's `versionCode` in `android/app/build.gradle.kts`
-is not greater than the previous release tag's. Bumping stays manual;
-forgetting is no longer silent.
 
 ### Play production access (status unrecorded)
 
@@ -65,37 +56,26 @@ directly. v0.1.1 and earlier went to the internal track — promote them by
 hand if any is wanted in the closed test. See
 `docs/play-store-publishing.md` → "Closed testing → production access".
 
-- [x] Track id confirmed. v0.1.2 (2026-08-20) logged
-      `Validating tracks: 'alpha'` and committed the edit, so `alpha`
-      exists on `com.miti99.loto` and the AAB reached it.
-
 ### PWA install verification (manual, post-deploy)
 
-**Priority after the SvelteKit 3 upgrade (2026-10-12).** Before the
-upgrade, the Pages build's `sw.js` precached `/` and bound navigations to
-`/`. Both point at the origin root, which returns 404 on Pages, so the
-service worker most likely never installed there. The new build (plain
-`vite-plugin-pwa`, replacing `@vite-pwa/sveltekit`, which breaks under
-Kit 3) uses `/loto/`. On Pages, confirm that the service worker installs,
-that the app works offline, and that the update banner appears after the
-next deploy.
-
-Needs production deploy on GitHub Pages + physical Android Chrome +
-iOS Safari. No code; verification only.
+The service worker is confirmed on Pages: it installs, activates and
+controls `/loto/`. What is left needs a physical Android Chrome and an
+iOS Safari; no code.
 
 **Lighthouse — GitHub Pages (`/loto/` base)**
 - Open `https://tiennm99.github.io/loto/` in incognito Chrome.
-- DevTools → Lighthouse → PWA + Perf + Best Practices + a11y.
-- PWA score = 100. No mixed-content warnings.
-- Confirm SW URL `/loto/sw.js`, manifest `/loto/manifest.webmanifest`,
-  icons `/loto/icons/...` resolve.
+- DevTools → Lighthouse → Perf + Best Practices + a11y.
+- Confirm manifest `/loto/manifest.webmanifest` and icons
+  `/loto/icons/...` resolve.
 
 **Android Chrome (physical or emulator)**
 - "Add to Home Screen" → install → launch.
-- Splash uses theme color (`#1565c0` light / `#0a0f1f` dark, see
-  `app.html:9-10`). Status bar matches.
+- Splash is cream (`#fffbeb`). Status bar is `#1565c0` in light and
+  `#050813` in dark, and follows Giao diện in settings.
 - Standalone display (no Chrome chrome).
 - Airplane mode → reload from home → app shell + default voice work.
+- Pick Nam Minh, wait a few seconds, airplane mode → every number plays.
+- After the next deploy the update banner appears above the caller bar.
 - Maskable icon: long-press app icon, ensure mask doesn't crop the
   centered glyph. Verify in DevTools "Show maskable preview" too.
   The maskable art (`source-maskable.svg`) is now full-bleed with the
@@ -106,20 +86,14 @@ iOS Safari. No code; verification only.
 - Icon uses `apple-touch-icon` (`/icons/icon-192.png`) — round-ish
   glyph, no white bars.
 - Launch standalone, fonts legible under translucent status bar.
-- Airplane mode → app shell + default voice play.
+- Airplane mode → app shell + default voice play, and so does Nam Minh
+  after it was picked online.
 
 **Common gotchas**
 - Manifest paths break under `/loto/` base → check `vite.config.js`
   PWA `manifest: false` + `app.html` uses `%sveltekit.assets%`.
 - iOS install shows wrong icon → ensure `icons/icon-192.png` is
   192×192 actual size.
-
-## Supply chain
-
-- [x] `npm audit` `web/` — 0 vulnerabilities as of 2026-10-12 (vitest
-      moved to `^4.1.11`). `android/` has no npm dependencies.
-- [x] Dependabot covers `npm` (`web/`), `gradle` (`android/`) and
-      `github-actions` (`.github/dependabot.yml`).
 
 ## Parked (Android)
 
@@ -147,13 +121,6 @@ iOS Safari. No code; verification only.
   (2026-05-10) in favour of the wrapper, for maintenance parity; that
   port lives at commits `fe52232` / `9a35686`.
 
-## UX polish (carried over)
-
-- **`MasterEmptyState` ↔ PlayerBoard ghost-grid duplication.** Two
-  near-identical decorative components — extract a shared
-  `<GhostBoardPreview rows={N} />` only if a third use appears.
-  (Rule-of-three not met yet.)
-
 ## Tech debt
 
 - **M6 recomposition perf** — needs a profiled baseline on a device first.
@@ -162,10 +129,10 @@ iOS Safari. No code; verification only.
   so every draw re-runs all of them. If profiling shows jank, the cheap
   fix is a `MasterCell(num, order, isLast)` composable so only the two
   changed cells recompose per draw.
-- **Voice list growth.** If we add voices > 2 (esp. > 10), revisit
-  the precache strategy — currently we precache only the default
-  voice. The 7d runtime cache covers the rest, but cold-start cost
-  on alternate voices grows linearly.
+- **Voice list growth.** Each voice is about 1 MB. The default one is
+  precached, any other is downloaded when picked and kept. With many
+  voices (> 4), raise `maxEntries` (400 clips) in `vite.config.js` or
+  drop voices no longer in use.
 
 ## New features (parking lot)
 
@@ -178,6 +145,7 @@ iOS Safari. No code; verification only.
 ## Open questions (carried from the Android pass)
 
 - `boardTextScale` rungs are 0.9 / 1 / 1.15 / 1.3. Enough range for
-  users who already run system font at 200%?
+  users who already run system font at 200%? It is the only size control
+  for board digits, which do not follow the system font.
 - The exit confirm fires at root regardless of round state. Worth
   gating on "is a round live" so an idle app just exits?

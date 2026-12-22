@@ -45,7 +45,7 @@ only the tag-driven release stands apart.
 job builds independently from the same checkout:
 
 ```
-test (npm test)
+test (lint, type check, npm test)
 └── build (root, base "")   ── deploy-firebase   push to main
     │                       └─ preview-firebase  PR from this repo
     └── build (gh, base /loto) ── deploy-pages    push to main
