@@ -189,8 +189,7 @@
 
 <section
   aria-labelledby="caller-heading"
-  class:split
-  class={hasGame ? "" : "mx-auto max-w-2xl"}
+  class={[!hasGame && "mx-auto max-w-2xl", { split }]}
 >
   <!-- Without the split this wrapper has no box, so the sticky bar is bounded
        by the whole panel rather than by the controls. -->

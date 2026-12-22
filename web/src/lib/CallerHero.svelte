@@ -30,7 +30,7 @@
   } = $props();
 </script>
 
-<div class="hero" class:split>
+<div class={["hero", { split }]}>
   <!-- Mounted before the first draw: a live region that appears together with
        its text is often not announced. -->
   <div role="status" aria-atomic="true" bind:this={element} class="flex-none">

@@ -66,9 +66,9 @@
           class="aspect-square border-r border-b border-slate-200 dark:border-slate-700"
         ></div>
       {:else}
-        {@const order = callOrder.get(num)}
-        {@const isCalled = order !== undefined}
-        {@const isLast = num === lastCalled}
+        {const order = $derived(callOrder.get(num))}
+        {const isCalled = $derived(order !== undefined)}
+        {const isLast = $derived(num === lastCalled)}
         <div
           role="listitem"
           aria-label={isCalled ? `${num}, đã xổ thứ ${order}` : `${num}, chưa xổ`}

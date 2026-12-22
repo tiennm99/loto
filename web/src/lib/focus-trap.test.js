@@ -51,59 +51,59 @@ function tab(target, shiftKey = false) {
 
 describe("focus-trap (M4)", () => {
   it("focuses the dialog container on mount", () => {
-    const trap = focusTrap(dialog);
+    const release = focusTrap(dialog);
     expect(document.activeElement).toBe(dialog);
     expect(dialog.getAttribute("tabindex")).toBe("-1");
-    trap.destroy();
+    release();
   });
 
   it("wraps Tab from the last focusable back to the first", () => {
-    const trap = focusTrap(dialog);
+    const release = focusTrap(dialog);
     last.focus();
     const event = tab(dialog);
     expect(event.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(first);
-    trap.destroy();
+    release();
   });
 
   it("wraps Shift+Tab from the first focusable back to the last", () => {
-    const trap = focusTrap(dialog);
+    const release = focusTrap(dialog);
     first.focus();
     const event = tab(dialog, true);
     expect(event.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(last);
-    trap.destroy();
+    release();
   });
 
-  it("locks body scroll while active and restores it on destroy", () => {
+  it("locks body scroll while active and restores it on release", () => {
     document.body.style.overflow = "auto";
-    const trap = focusTrap(dialog);
+    const release = focusTrap(dialog);
     expect(document.body.style.overflow).toBe("hidden");
-    trap.destroy();
+    release();
     expect(document.body.style.overflow).toBe("auto");
   });
 
-  it("restores focus to the previously-focused element on destroy", () => {
+  it("restores focus to the previously-focused element on release", () => {
     expect(document.activeElement).toBe(outsideButton);
-    const trap = focusTrap(dialog);
+    const release = focusTrap(dialog);
     expect(document.activeElement).toBe(dialog);
-    trap.destroy();
+    release();
     expect(document.activeElement).toBe(outsideButton);
   });
 
   it("does not fight over the body scroll lock across two stacked traps", () => {
-    const outer = focusTrap(dialog);
+    const releaseOuter = focusTrap(dialog);
     const dialog2 = document.createElement("div");
     const btn2 = document.createElement("button");
     dialog2.appendChild(btn2);
     document.body.appendChild(dialog2);
-    const inner = focusTrap(dialog2);
+    const releaseInner = focusTrap(dialog2);
 
     expect(document.body.style.overflow).toBe("hidden");
-    inner.destroy();
+    releaseInner();
     // Outer trap is still active — lock must stay held.
     expect(document.body.style.overflow).toBe("hidden");
-    outer.destroy();
+    releaseOuter();
     expect(document.body.style.overflow).toBe("");
   });
 });

@@ -68,7 +68,7 @@
   aria-modal="true"
   aria-labelledby="{uid}-title {uid}-row"
   aria-describedby="{uid}-body"
-  use:focusTrap
+  {@attach focusTrap}
   class="fixed inset-0 z-50 overflow-y-auto bg-black/60 animate-fade-in focus:outline-none"
 >
   <!-- min-h-full centres the panel and still lets it scroll on a phone held

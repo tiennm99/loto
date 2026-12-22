@@ -62,7 +62,7 @@
   aria-modal="true"
   aria-labelledby="{uid}-title"
   aria-describedby={body ? `${uid}-body` : undefined}
-  use:focusTrap
+  {@attach focusTrap}
   class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4
          text-left animate-fade-in focus:outline-none"
 >

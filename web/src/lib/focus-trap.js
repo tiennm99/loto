@@ -1,12 +1,12 @@
 /**
- * Svelte action for a modal `role="dialog" aria-modal="true"` container:
+ * Svelte attachment for a modal `role="dialog" aria-modal="true"` container:
  * moves focus into the dialog on mount, traps Tab/Shift+Tab among its
  * focusable descendants, restores focus to whatever was focused before
  * the dialog opened, and locks body scroll for as long as any trap is
  * active (reference-counted so two stacked dialogs can't fight over the
  * lock or restore the wrong `overflow` value).
  *
- * Usage: `<div role="dialog" aria-modal="true" use:focusTrap>…</div>`.
+ * Usage: `<div role="dialog" aria-modal="true" {@attach focusTrap}>…</div>`.
  * Escape-to-close is NOT handled here — callers already wire their own
  * window-level Escape listener (see PlayerBoard/SettingsButton) so the
  * Android back-gesture sentinel keeps working unchanged.
@@ -47,7 +47,7 @@ function focusables(container) {
 
 /**
  * @param {HTMLElement} node
- * @returns {{ destroy(): void }}
+ * @returns {() => void} release
  */
 export function focusTrap(node) {
   const previouslyFocused =
@@ -87,12 +87,10 @@ export function focusTrap(node) {
   }
   node.addEventListener("keydown", onKeydown);
 
-  return {
-    destroy() {
-      node.removeEventListener("keydown", onKeydown);
-      unlockBodyScroll();
-      // The page did not move while scroll was locked, so it must not now.
-      previouslyFocused?.focus({ preventScroll: true });
-    },
+  return () => {
+    node.removeEventListener("keydown", onKeydown);
+    unlockBodyScroll();
+    // The page did not move while scroll was locked, so it must not now.
+    previouslyFocused?.focus({ preventScroll: true });
   };
 }

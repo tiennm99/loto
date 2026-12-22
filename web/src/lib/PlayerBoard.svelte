@@ -450,12 +450,12 @@
       </div>
       <div class="loto-grid">
         {#each grid.slice(startRow, startRow + 3).flat() as num, idx (idx)}
-          {@const row = startRow + Math.floor(idx / 9)}
-          {@const col = idx % 9}
-          {@const hasNumber = num > 0}
-          {@const isCrossed = hasNumber && !!crossed[row]?.[col]}
-          {@const rowComplete = hasNumber && rowCompleteness[row]}
-          {@const isWaitingCell = hasNumber && waitingCells.has(`${row},${col}`)}
+          {const row = $derived(startRow + Math.floor(idx / 9))}
+          {const col = $derived(idx % 9)}
+          {const hasNumber = $derived(num > 0)}
+          {const isCrossed = $derived(hasNumber && !!crossed[row]?.[col])}
+          {const rowComplete = $derived(hasNumber && rowCompleteness[row])}
+          {const isWaitingCell = $derived(hasNumber && waitingCells.has(`${row},${col}`))}
 
           {#if !hasNumber}
             <!-- Empty cell. Dark-mode dim is an overlay div, not a CSS

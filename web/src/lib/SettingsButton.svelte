@@ -22,7 +22,7 @@
    */
   function toBody(node) {
     document.body.append(node);
-    return { destroy: () => node.remove() };
+    return () => node.remove();
   }
 
   // Office "Standard Colors" palette (10 swatches). Default is Purple — index 9.
@@ -235,13 +235,13 @@
   </button>
 {/snippet}
 
-<div use:toBody class="contents text-left">
+<div {@attach toBody} class="contents text-left">
   {#if open}
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
-      use:focusTrap
+      {@attach focusTrap}
       class="fixed inset-0 z-50 flex items-end justify-center bg-black/60
              focus:outline-none animate-fade-in sm:items-center sm:px-4"
     >
@@ -271,7 +271,7 @@
             <legend class={LEGEND}>Chế độ hiển thị</legend>
             <div class="grid grid-cols-3 gap-2">
               {#each MODES as [v, label] (v)}
-                {@const selected = settings.mode === v}
+                {const selected = $derived(settings.mode === v)}
                 <button
                   type="button"
                   aria-pressed={selected}
@@ -372,7 +372,7 @@
                 class="grid grid-cols-2 gap-2"
               >
                 {#each VOICES as v (v.id)}
-                  {@const selected = settings.voice === v.id}
+                  {const selected = $derived(settings.voice === v.id)}
                   <button
                     type="button"
                     aria-pressed={selected}
@@ -392,7 +392,7 @@
             <legend class={LEGEND}>Cỡ chữ bảng</legend>
             <div class="grid grid-cols-4 gap-2">
               {#each BOARD_TEXT_SCALES as scale, i (scale)}
-                {@const selected = settings.boardTextScale === scale}
+                {const selected = $derived(settings.boardTextScale === scale)}
                 <button
                   type="button"
                   aria-pressed={selected}
@@ -409,7 +409,7 @@
             <legend class={LEGEND}>Giao diện</legend>
             <div class="grid grid-cols-3 gap-2">
               {#each THEMES as [v, label] (v)}
-                {@const selected = settings.theme === v}
+                {const selected = $derived(settings.theme === v)}
                 <button
                   type="button"
                   aria-pressed={selected}
@@ -427,8 +427,9 @@
             <p class="mb-2 text-sm text-slate-600 dark:text-slate-300">Mẫu sẵn</p>
             <div class="grid grid-cols-5 gap-2">
               {#each PRESETS as hex (hex)}
-                {@const selected =
-                  settings.emptyCellColor.toLowerCase() === hex.toLowerCase()}
+                {const selected = $derived(
+                  settings.emptyCellColor.toLowerCase() === hex.toLowerCase(),
+                )}
                 <button
                   type="button"
                   aria-label="Đặt màu {hex}"
