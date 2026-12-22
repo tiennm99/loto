@@ -55,3 +55,37 @@ export function applyMasterCalls({
   }
   return { crossed: next, lastHandledIndex: called.length, changed };
 }
+
+/**
+ * Does the card still belong to the caller's current round? The card is
+ * unmounted in "master" mode, so it can miss a "Ván mới" completely; the
+ * round id is what reveals that afterwards.
+ *
+ * - `"reset"`: the marks are from another round; clear, then replay.
+ * - `"adopt"`: the card was never tied to a round. Its marks may be the
+ *   player's own, so only record the id.
+ * - `"keep"`: nothing to do. Always so outside "both" mode, where the card
+ *   follows someone else's caller, and for a round without an id.
+ *
+ * @param {object} args
+ * @param {"player" | "master" | "both"} args.mode
+ * @param {number} args.roundId        - caller's round, 0 = unknown
+ * @param {number} args.cardRound      - round the card was last synced to, 0 = none
+ * @param {number} args.calledCount
+ * @param {number} args.prevCalledCount - count at the previous check
+ * @returns {"keep" | "adopt" | "reset"}
+ */
+export function checkCardRound({
+  mode,
+  roundId,
+  cardRound,
+  calledCount,
+  prevCalledCount,
+}) {
+  if (mode !== "both") return "keep";
+  // The called list only ever empties when a new round starts. This covers a
+  // card that watched the previous round while that round had no id.
+  if (prevCalledCount > 0 && calledCount === 0) return "reset";
+  if (roundId === 0 || roundId === cardRound) return "keep";
+  return cardRound === 0 ? "adopt" : "reset";
+}

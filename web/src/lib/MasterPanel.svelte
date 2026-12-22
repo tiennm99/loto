@@ -1,38 +1,14 @@
-<script module>
-  /**
-   * 11x9 board, aligned by ones-digit. Row = ones digit, col = tens digit.
-   * Col 0 holds 1..9, col 8 holds 80..90 (90 sits alone in row 10 col 8).
-   * Empty slots = 0.
-   * @returns {number[][]}
-   */
-  function buildBoard() {
-    /** @type {number[][]} */
-    const board = [];
-    for (let row = 0; row < 11; row++) {
-      /** @type {number[]} */
-      const cells = [];
-      for (let col = 0; col < 9; col++) {
-        let num = 0;
-        if (row === 10) {
-          if (col === 8) num = 90;
-        } else if (row === 0) {
-          if (col > 0) num = col * 10;
-        } else {
-          num = col === 0 ? row : col * 10 + row;
-        }
-        cells.push(num);
-      }
-      board.push(cells);
-    }
-    return board;
-  }
-
-  const BOARD = Object.freeze(buildBoard().map((row) => Object.freeze(row)));
-  const BOARD_FLAT = Object.freeze(BOARD.flatMap((r) => r));
-</script>
-
 <script>
-  import AutoCountdown from "#lib/AutoCountdown.svelte";
+  /**
+   * The caller's panel: draws numbers by hand or on a timer and tracks them.
+   * @module lib/MasterPanel
+   */
+  import CallerBar from "#lib/CallerBar.svelte";
+  import CallerBoard from "#lib/CallerBoard.svelte";
+  import CallerHero from "#lib/CallerHero.svelte";
+  import CallerHistory from "#lib/CallerHistory.svelte";
+  import { callerSignals } from "#lib/caller-signals.svelte.js";
+  import ConfirmDialog from "#lib/ConfirmDialog.svelte";
   import {
     drawNext,
     masterState,
@@ -44,7 +20,14 @@
   import { cancelPlayback, playNumber, unlockAudio } from "#lib/voice.js";
   import { setWakeLock } from "#lib/wake-lock.js";
 
-  let heroEl = $state(/** @type {HTMLDivElement | null} */ (null));
+  /** A second tap this soon after a manual draw is an accidental double tap. */
+  const DOUBLE_TAP_MS = 600;
+  /** Enough 36px tokens to fill the widest caller column; the rest is clipped. */
+  const RECENT_COUNT = 16;
+
+  let heroEl = $state(/** @type {HTMLElement | null} */ (null));
+  let doneEl = $state(/** @type {HTMLElement | null} */ (null));
+  let confirmingNewGame = $state(false);
   let autoRunning = $state(false);
   // Bumped on each draw and on every (re-)arm of the auto-call interval —
   // signals AutoCountdown to reset its ring.
@@ -56,34 +39,37 @@
   const hasGame = $derived(
     masterState.called.length > 0 || masterState.remaining.length > 0,
   );
-  const lastCalled = $derived(
-    masterState.called.length > 0
-      ? masterState.called[masterState.called.length - 1]
-      : null,
+  const isLive = $derived(masterState.remaining.length > 0);
+  const lastCalled = $derived(masterState.called.at(-1) ?? null);
+  // Newest first, without the number already shown in the hero.
+  const recent = $derived(
+    masterState.called.slice(-RECENT_COUNT - 1, -1).reverse(),
   );
+  // Two columns of its own. In "both" mode the page already puts this panel
+  // in a column, so it keeps the stacked layout there.
+  const split = $derived(settings.mode === "master" && hasGame);
+  // The host cannot see the numbers behind an overlay, so none are drawn.
+  const autoHeld = $derived(callerSignals.paused || confirmingNewGame);
 
   // Master state hydration lives in `+layout.svelte` so it runs before
   // any panel mounts — otherwise PlayerBoard would baseline its cursor
   // against an empty `masterState.called` and replay the back-history
   // when MasterPanel later loads.
   $effect(() => {
-    // Subscribe to both arrays so any mutation re-saves. Gated on
+    // Subscribe to every saved field so any mutation re-saves. Gated on
     // `hydrated` so a mount can never persist stale in-memory state before
     // `loadMaster()` has (re-)run — see `claimActiveTab()` in
     // active-tab.svelte.js for the reclaim-a-frozen-tab case this guards.
     masterState.called;
     masterState.remaining;
+    masterState.roundId;
     if (masterState.hydrated) saveMaster();
   });
 
-  // Map number -> 1-based draw order for fast Kinh! verification.
-  const callOrder = $derived(
-    new Map(masterState.called.map((n, i) => [n, i + 1])),
-  );
-
   // Auto-call interval. Single $effect that depends on autoRunning,
-  // settings.autoCallSpeed, AND settings.autoCallEnabled — Svelte tears
-  // down + re-arms cleanly whenever any of them change. Includes the
+  // autoHeld, settings.autoCallSpeed, AND settings.autoCallEnabled — Svelte
+  // tears down + re-arms cleanly whenever any of them change, so a hold ends
+  // with a full fresh interval. Includes the
   // "user disabled auto setting mid-run" auto-stop as part of the same
   // dependency tracking.
   $effect(() => {
@@ -92,19 +78,22 @@
       autoRunning = false;
       return;
     }
+    if (autoHeld) return;
     // No tickCount bump here on purpose: `tickCount++` would read tickCount
     // and turn this effect into its own dependency (effect_update_depth_exceeded).
     // AutoCountdown's reset effect already re-baselines on `running` rising
     // edge and on `duration` change, so re-arms are covered without our help.
     const ms = settings.autoCallSpeed * 1000;
-    const id = setInterval(() => {
-      if (masterState.remaining.length === 0) {
-        autoRunning = false;
-        return;
-      }
-      handleDrawNext();
-    }, ms);
+    const id = setInterval(draw, ms);
     return () => clearInterval(id);
+  });
+
+  // Requests made before this panel existed are not for this run.
+  let seenStopRequests = callerSignals.stopRequests;
+  $effect(() => {
+    if (callerSignals.stopRequests === seenStopRequests) return;
+    seenStopRequests = callerSignals.stopRequests;
+    autoRunning = false;
   });
 
   // Stop any in-flight clip when the component unmounts (e.g. master mode
@@ -115,223 +104,210 @@
   // advances on a timer with no touch input, so without this the display
   // sleeps mid-round and the WebView throttles the interval.
   //
-  // Keyed on `remaining` rather than `hasGame`: `hasGame` never returns to
+  // Keyed on `isLive` rather than `hasGame`: `hasGame` never returns to
   // false once a round starts, which would pin the screen on for a finished
-  // board. Player-only mode never mounts this panel — those screens stay
+  // board. It must stay a derived boolean: reading `remaining` here would
+  // drop and re-request the lock on every draw. Player-only mode never mounts this panel — those screens stay
   // awake from the user's own cell taps. Android drops the lock whenever the
   // page hides, so a backgrounded app holds nothing.
   $effect(() => {
-    setWakeLock(masterState.remaining.length > 0);
+    setWakeLock(isLive);
     return () => setWakeLock(false);
   });
 
-  // Scroll the "Số vừa xổ" hero into view on each new draw so the host
-  // doesn't have to chase it on a phone. Gated by a user-interaction flag
-  // so reloading with persisted state doesn't yank the page on mount.
-  let scrollOnNextDraw = false;
+  // Caller-only mode: bring the hero back into view on each new draw, unless
+  // it is already there. In "both" mode the page never scrolls on a draw,
+  // because the host may be marking their own card and the caller bar shows
+  // the number. Flagged by the draw itself so reloading with a saved round
+  // does not move the page on mount.
+  let drewJustNow = false;
 
   $effect(() => {
-    if (lastCalled !== null && heroEl && scrollOnNextDraw) {
-      scrollOnNextDraw = false;
-      const reduceMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      requestAnimationFrame(() =>
-        heroEl?.scrollIntoView({
-          behavior: reduceMotion ? "auto" : "smooth",
-          block: "center",
-        }),
-      );
+    if (lastCalled === null || !drewJustNow) return;
+    drewJustNow = false;
+    // The draw button is gone after the last number; hand focus to the
+    // message instead of dropping it, unless a dialog has just taken it.
+    if (!isLive && !document.querySelector('[aria-modal="true"]')) {
+      doneEl?.focus({ preventScroll: true });
     }
+    if (settings.mode === "master") scrollHeroIntoView();
   });
 
+  function scrollHeroIntoView() {
+    requestAnimationFrame(() => {
+      if (!heroEl) return;
+      const { top, bottom } = heroEl.getBoundingClientRect();
+      if (top >= 0 && bottom <= window.innerHeight) return;
+      const reduceMotion = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      heroEl.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "center",
+      });
+    });
+  }
+
   function handleNewGame() {
-    if (hasGame && !confirm("Bạn có muốn tạo ván mới không?")) return;
+    if (masterState.called.length > 0) confirmingNewGame = true;
+    else beginNewGame();
+  }
+
+  function beginNewGame() {
+    confirmingNewGame = false;
     cancelPlayback();
     autoRunning = false;
     startNewGame();
   }
 
-  function handleDrawNext() {
-    // "Xổ số" is a real click — prime the shared <audio> element here so
-    // later auto-call playback (fired from a setInterval callback, which
-    // iOS does not treat as a user gesture) is already unlocked. No-op
-    // after the first call.
-    unlockAudio();
+  function draw() {
     const next = drawNext();
     if (next === null) return;
-    scrollOnNextDraw = true;
+    if (masterState.remaining.length === 0) autoRunning = false;
+    drewJustNow = true;
     tickCount++;
     if (settings.voiceEnabledMaster) playNumber(next);
   }
 
+  let lastManualDrawAt = -Infinity;
+
+  function handleManualDraw() {
+    const now = performance.now();
+    if (now - lastManualDrawAt < DOUBLE_TAP_MS) return;
+    lastManualDrawAt = now;
+    // Playback started by the auto-call timer is not a user gesture for iOS,
+    // so the shared <audio> element is primed on real clicks.
+    unlockAudio();
+    draw();
+  }
+
   function toggleAuto() {
-    if (masterState.remaining.length === 0) return;
-    // "Bắt đầu" is a real click — see handleDrawNext's comment.
     unlockAudio();
     autoRunning = !autoRunning;
   }
 </script>
 
-<!-- Controls -->
-<div class="flex justify-center gap-3 mb-6 flex-wrap">
-  <button
-    onclick={handleNewGame}
-    class="px-8 py-4 rounded-full font-semibold text-white text-lg
-           bg-amber-600 hover:bg-amber-700
-           active:scale-95 transition-all shadow-md"
-  >
-    Ván mới
-  </button>
-  {#if hasGame && masterState.remaining.length > 0}
-    {#if settings.autoCallEnabled}
-      <button
-        onclick={toggleAuto}
-        class="px-10 py-4 rounded-full font-semibold text-white text-lg
-               {autoRunning
-                 ? 'bg-rose-600 hover:bg-rose-700'
-                 : 'bg-sky-700 hover:bg-sky-800'}
-               active:scale-95 transition-all shadow-md"
+<section
+  aria-labelledby="caller-heading"
+  class:split
+  class={hasGame ? "" : "mx-auto max-w-2xl"}
+>
+  <!-- Without the split this wrapper has no box, so the sticky bar is bounded
+       by the whole panel rather than by the controls. -->
+  <div class="controls">
+    <div class="mb-3 flex items-center justify-between gap-3">
+      <h2
+        id="caller-heading"
+        class="text-xl font-bold tracking-wider uppercase text-amber-700 dark:text-amber-400"
       >
-        {autoRunning ? "Dừng" : "Bắt đầu"}
-      </button>
-    {:else}
+        Quản trò
+      </h2>
       <button
-        onclick={handleDrawNext}
-        class="px-10 py-4 rounded-full font-semibold text-white text-lg
-               bg-sky-700 hover:bg-sky-800
-               active:scale-95 transition-all shadow-md"
+        type="button"
+        onclick={handleNewGame}
+        class="btn {isLive ? 'btn-outline-amber' : 'btn-amber'}"
       >
-        Xổ số
+        Ván mới
       </button>
+    </div>
+
+    {#if isLive}
+      <CallerBar
+        number={lastCalled}
+        calledCount={masterState.called.length}
+        autoEnabled={settings.autoCallEnabled}
+        {autoRunning}
+        {autoHeld}
+        autoSpeed={settings.autoCallSpeed}
+        tickKey={tickCount}
+        ondraw={handleManualDraw}
+        ontoggle={toggleAuto}
+      />
     {/if}
-  {/if}
-</div>
 
-{#if settings.autoCallEnabled && hasGame && masterState.remaining.length > 0}
-  <div
-    class="text-center text-sm text-slate-600 dark:text-slate-300 mb-4 tabular-nums"
-  >
-    Tự động: {settings.autoCallSpeed}s/số
-  </div>
-{/if}
-
-{#if autoRunning && masterState.remaining.length > 0}
-  <div class="flex justify-center mb-4">
-    <AutoCountdown
-      running={autoRunning}
-      duration={settings.autoCallSpeed}
-      tickKey={tickCount}
-    />
-  </div>
-{/if}
-
-<!-- Current number -->
-{#if lastCalled}
-  <div class="flex flex-col items-center mb-6">
-    <div
-      class="text-sm uppercase tracking-[0.2em] font-semibold text-slate-500 dark:text-slate-400 mb-2"
-    >
-      Số vừa xổ
-    </div>
-    <div
-      bind:this={heroEl}
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-      class="w-32 h-32 sm:w-56 sm:h-56 rounded-full
-             bg-amber-50 dark:bg-amber-100
-             border-[6px] sm:border-[10px]
-             flex items-center justify-center
-             border-sky-600 dark:border-sky-400 shadow-sky-500/30
-             shadow-xl scroll-mt-4"
-    >
-      <span
-        class="text-6xl sm:text-8xl font-black tabular-nums
-               text-sky-700 dark:text-sky-700"
-      >
-        {lastCalled}
-      </span>
-    </div>
     {#if hasGame}
-      <div class="mt-2.5 text-sm text-slate-600 dark:text-slate-300 tabular-nums">
-        Đã xổ: <strong class="font-semibold">{masterState.called.length}</strong>/90
-        &middot; Còn lại: <strong class="font-semibold">{masterState.remaining.length}</strong>
+      <div class="mb-4 wide:mt-2">
+        <CallerHero
+          number={lastCalled}
+          calledCount={masterState.called.length}
+          remainingCount={masterState.remaining.length}
+          autoSpeed={settings.autoCallEnabled ? settings.autoCallSpeed : null}
+          drawKey={tickCount}
+          {split}
+          bind:element={heroEl}
+          bind:doneElement={doneEl}
+        />
+      </div>
+
+      <div class="mb-4">
+        <p class="mb-1.5 text-sm text-slate-600 dark:text-slate-300">
+          Các số trước đó
+        </p>
+        <div class="flex h-9 gap-1.5 overflow-hidden">
+          {#each recent as num (num)}
+            <span class="token tan-tan-num h-9 w-9 border-2 text-xl">{num}</span>
+          {/each}
+        </div>
       </div>
     {/if}
   </div>
+
+  {#if hasGame}
+    <div class="board min-w-0">
+      <CallerBoard
+        called={masterState.called}
+        textScale={settings.boardTextScale}
+      />
+      {#if masterState.called.length > 0}
+        <CallerHistory called={masterState.called} />
+      {/if}
+    </div>
+  {:else}
+    <MasterEmptyState />
+  {/if}
+</section>
+
+{#if confirmingNewGame}
+  <ConfirmDialog
+    title="Bắt đầu ván mới?"
+    body="Đã xổ {masterState.called.length} số. Các số này sẽ bị xoá."
+    confirmLabel="Ván mới"
+    cancelLabel={isLive ? "Chơi tiếp" : "Thôi"}
+    tone="amber"
+    onconfirm={beginNewGame}
+    oncancel={() => (confirmingNewGame = false)}
+  />
 {/if}
 
-<!-- Called history -->
-{#if masterState.called.length > 0}
-  <div class="mb-6 px-1">
-    <div class="text-sm font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-      Thứ tự đã xổ:
-    </div>
-    <div class="flex flex-wrap gap-1.5">
-      {#each masterState.called as num, i (i)}
-        <span
-          class="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10
-                 text-base sm:text-lg font-black tabular-nums rounded-full
-                 border-2 bg-amber-50 dark:bg-amber-100
-                 border-sky-600 dark:border-sky-400 text-sky-700 dark:text-sky-700"
-        >
-          {num}
-        </span>
-      {/each}
-    </div>
-  </div>
-{/if}
-
-<!-- 11x9 master tracking board -->
-{#if hasGame}
-  <div
-    aria-label="Bảng theo dõi số đã xổ"
-    class="rounded-2xl overflow-hidden shadow-xl shadow-slate-200/50 dark:shadow-black/30 border border-slate-200 dark:border-slate-700"
-  >
-    <div class="master-grid">
-      {#each BOARD_FLAT as num, idx (idx)}
-        {@const hasNumber = num > 0}
-        {@const order = hasNumber ? callOrder.get(num) : undefined}
-        {@const isCalled = order !== undefined}
-        {@const isLast = isCalled && num === lastCalled}
-        <div
-          style:background-color={hasNumber ? null : "var(--empty-cell-bg)"}
-          class="relative flex items-center justify-center
-                 aspect-square
-                 border-r border-b border-slate-200/80 dark:border-slate-700/60
-                 bg-white dark:bg-slate-800 select-none
-                 {isLast ? 'z-10' : ''}"
-        >
-          {#if hasNumber}
-            <!-- Token: cream inner with a sky-blue ring when called,
-                 gray-ringed and dim when uncalled. -->
-            <div
-              class="master-num flex items-center justify-center
-                     w-[82%] h-[82%] rounded-full
-                     font-black tabular-nums
-                     border-[3px] transition-all
-                     {isCalled
-                       ? 'border-sky-600 dark:border-sky-400 bg-amber-50 dark:bg-amber-100 text-sky-700 dark:text-sky-700'
-                       : 'border-slate-300 dark:border-slate-600 bg-slate-50/40 dark:bg-slate-700/30 text-slate-400 dark:text-slate-500 opacity-70'}
-                     {isLast
-                       ? 'ring-2 ring-red-500 dark:ring-red-400 ring-offset-1 ring-offset-white dark:ring-offset-slate-800 scale-110 shadow-md'
-                       : ''}"
-            >
-              {num}
-            </div>
-            {#if isCalled}
-              <span
-                class="absolute top-0.5 right-0.5 text-[10px] sm:text-[11px] font-bold leading-none text-slate-600 dark:text-slate-300 tabular-nums"
-              >
-                {order}
-              </span>
-            {/if}
-          {/if}
-        </div>
-      {/each}
-    </div>
-  </div>
-{:else}
-  <MasterEmptyState />
-{/if}
+<style>
+  .controls {
+    display: contents;
+  }
+  /* Same condition as the `wide:` variant in app.css. */
+  @media (min-width: 64rem),
+    (min-width: 40rem) and (max-height: 31.25rem) and (orientation: landscape) {
+    .split {
+      display: grid;
+      grid-template-columns: minmax(300px, 5fr) 7fr;
+      gap: 24px;
+      align-items: start;
+    }
+    .split .controls {
+      display: block;
+      position: sticky;
+      top: env(safe-area-inset-top);
+      min-width: 0;
+    }
+  }
+  @media (min-width: 64rem) and (min-height: 31.26rem) {
+    .split {
+      gap: 48px;
+    }
+    /* Whole board on screen: 180px is the page header plus a small margin,
+       9/11 the board's proportions. */
+    .split .board {
+      width: max(480px, min(100%, (100dvh - 180px) * 9 / 11));
+      justify-self: center;
+    }
+  }
+</style>

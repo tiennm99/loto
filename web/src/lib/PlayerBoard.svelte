@@ -1,22 +1,32 @@
 <script>
+  import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
+  import { stopAutoCall } from "#lib/caller-signals.svelte.js";
+  import ConfirmDialog from "#lib/ConfirmDialog.svelte";
   import {
     generateGrid,
     getWaitingNumber,
     isRowComplete,
+    loadCardRound,
     loadCrossedState,
     loadGrid,
     loadManualUnticks,
+    saveCardRound,
     saveCrossedState,
     saveGrid,
     saveManualUnticks,
   } from "#lib/game-logic.js";
-  import { focusTrap } from "#lib/focus-trap.js";
+  import KinhDialog from "#lib/KinhDialog.svelte";
   import { masterState } from "#lib/master-store.svelte.js";
-  import { pushOverlay } from "#lib/overlay-history.js";
-  import { applyMasterCalls } from "#lib/player-auto-cross.js";
-  import { settings } from "#lib/settings-store.svelte.js";
+  import { applyMasterCalls, checkCardRound } from "#lib/player-auto-cross.js";
+  import PlayerEmptyState from "#lib/PlayerEmptyState.svelte";
+  import {
+    createRowTrackers,
+    detectRowEvents,
+    seedRowTrackers,
+  } from "#lib/row-events.js";
+  import { saveSettings, settings } from "#lib/settings-store.svelte.js";
   import {
     cancelPlayback,
     playBingo,
@@ -25,7 +35,7 @@
   } from "#lib/voice.js";
 
   const STORAGE_PREFIX = "loto";
-  const PREVIEW_CELLS = [...Array(27).keys()];
+  const TOAST_MS = 5000;
 
   function prefersReducedMotion() {
     return (
@@ -41,43 +51,41 @@
   // remove from the set.
   /** @type {SvelteSet<number>} */
   const manualUnticks = new SvelteSet();
-  let showCongrats = $state(false);
-  let congratsRow = $state(-1);
-  let celebrationTier = $state(/** @type {1 | 2} */ (1));
-  let toast = $state(/** @type {string | null} */ (null));
-  // Bumped on every showToast() call so `{#key toastId}` force-remounts the
-  // toast node — otherwise a 2nd "Chờ" within 5s reuses the same DOM node,
-  // the CSS fade-out animation never restarts, and the node (still
-  // pointer-events-auto) sits invisible-but-clickable over the board.
-  let toastId = $state(0);
 
-  // 12 confetti emoji indices. Stable per-render — values don't matter,
-  // only the count drives the {#each}.
-  const CONFETTI = Array.from({ length: 12 }, (_, i) => i);
-  // Hội-chợ flavour added (lantern, bamboo, chopsticks) so the
-  // celebration set reads as Vietnamese fair, not generic party.
-  const CONFETTI_EMOJI = ["🎊", "✨", "🎉", "🥳", "🥢", "🎋", "🏮"];
+  /** Row (0-based) shown in the Kinh dialog; null = closed. */
+  let kinhRow = $state(/** @type {number | null} */ (null));
+  let kinhConfetti = $state(false);
+  /** Which confirmation is open, if any. */
+  let asking = $state(/** @type {"new-card" | "clear" | null} */ (null));
+
+  /**
+   * "Chờ" toast. The id is new for every toast so `{#key}` remounts the node:
+   * a reused node would not restart its CSS fade.
+   */
+  let toast = $state(/** @type {{ id: number, text: string } | null} */ (null));
+  /** Text of the live region, with an id so repeating a text is announced. */
+  let announcement = $state({ id: 0, text: "" });
+
+  // Bookkeeping nothing renders, so it stays outside Svelte's reactivity:
+  // every write happens next to a reactive one that already triggers the
+  // effects reading it.
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let toastTimer = null;
+  let rowTrackers = createRowTrackers();
+  /** Round the marks belong to (see `checkCardRound`). 0 = none. */
+  let cardRound = 0;
+  let prevCalledCount = 0;
+  // How many entries of masterState.called are already replayed. Advances
+  // even on no-op passes so a single draw never re-fires.
+  let lastHandledIndex = 0;
+
+  const hasMarks = $derived(crossed.some((row) => row.some(Boolean)));
 
   /** @param {Iterable<number>} values */
   function replaceManualUnticks(values) {
     manualUnticks.clear();
     for (const value of values) manualUnticks.add(value);
   }
-
-  // Timer handle stays plain; row trackers are reactive so Svelte can observe Set reads.
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  let toastTimer = null;
-  const celebratedRows = new SvelteSet();
-  const notifiedWaitingRows = new SvelteSet();
-  // How many entries of masterState.called we've already replayed.
-  // Advances strictly even on no-op passes so a single draw never
-  // re-fires (auto-cross effect dedup). Resets to 0 when the host
-  // starts a new game (called → []).
-  let lastHandledIndex = $state(0);
-  // Tracks called.length across reactivity ticks so we can detect a
-  // master "Ván mới" (length transitions from >0 → 0) and clear
-  // player crossed in both mode per locked product decision.
-  let prevCalledLen = $state(0);
 
   // Memoized per-row completeness — avoid 81×/render isRowComplete calls.
   // Reads `grid` into a local `g` first: TS can't carry the null-narrowing
@@ -121,22 +129,43 @@
     return set;
   });
 
-  function dismissToast() {
-    toast = null;
-    if (toastTimer) {
-      clearTimeout(toastTimer);
-      toastTimer = null;
-    }
+  /** The five numbers of the row in the Kinh dialog, left to right. */
+  const kinhNumbers = $derived(
+    grid && kinhRow !== null ? grid[kinhRow].filter((n) => n > 0) : [],
+  );
+  // Only in "both" mode is this device also the caller, able to check a win.
+  const kinhNotCalled = $derived(
+    settings.mode === "both"
+      ? kinhNumbers.filter((n) => !masterState.called.includes(n))
+      : null,
+  );
+
+  /** @param {string} text */
+  function announce(text) {
+    announcement = { id: announcement.id + 1, text };
   }
 
-  /** @param {string} msg */
-  function showToast(msg) {
+  function dismissToast() {
+    toast = null;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+
+  /** @param {string} text - the awaited number, or several */
+  function showToast(text) {
     dismissToast();
-    toast = msg;
-    toastId++;
+    toast = { id: announcement.id, text };
     toastTimer = setTimeout(() => {
-      toast = null;
-    }, 5000);
+      dismissToast();
+      if (kinhRow === null) announce("");
+    }, TOAST_MS);
+  }
+
+  // An outdated text must not stay behind for screen readers to browse into,
+  // hence the empty announcements here and when the toast expires.
+  function closeKinh() {
+    kinhRow = null;
+    announce("");
   }
 
   // Initial load from localStorage. Re-runs if STORAGE_PREFIX changes.
@@ -150,16 +179,10 @@
       savedGrid.map((row) => row.map(() => false));
     crossed = savedCrossed;
     replaceManualUnticks(loadManualUnticks(STORAGE_PREFIX));
-
-    celebratedRows.clear();
-    notifiedWaitingRows.clear();
-    for (let i = 0; i < savedGrid.length; i++) {
-      if (isRowComplete(savedGrid, savedCrossed, i)) celebratedRows.add(i);
-      if (getWaitingNumber(savedGrid, savedCrossed, i) !== null)
-        notifiedWaitingRows.add(i);
-    }
+    cardRound = loadCardRound(STORAGE_PREFIX);
+    rowTrackers = seedRowTrackers(savedGrid, savedCrossed);
     // No cursor baseline here on purpose. We let `lastHandledIndex` stay
-    // at its $state init (0) so the auto-cross effect re-applies the full
+    // at its initial 0 so the auto-cross effect re-applies the full
     // master history. Already-crossed cells are skipped by
     // `findUncrossedCell`, so reload is idempotent. This avoids racing
     // mount order between PlayerBoard and MasterPanel mode toggles.
@@ -175,68 +198,45 @@
     if (crossed.length > 0) saveCrossedState(crossed, STORAGE_PREFIX);
   });
 
-  // Detect newly completed and waiting rows. Two passes prevent skipped resets.
+  // Announce rows that were completed or came one number away.
   $effect(() => {
-    // Captured into `g` so the null-narrowing survives the `.some()`
-    // callback below (TS drops narrowing of a mutable outer binding once
-    // it's referenced inside a nested function expression).
-    const g = grid;
-    if (!g || crossed.length === 0) return;
+    if (!grid || crossed.length === 0) return;
+    const events = detectRowEvents(grid, crossed, rowTrackers);
+    rowTrackers = events.trackers;
+    // Untracked: the reactions read and write their own state, and must run
+    // once per change of the marks, not when a setting changes.
+    untrack(() => reactToRows(events));
+  });
 
-    // The master takes over announcer duties in "both" mode, so its
-    // voice flag also drives Chờ/Kinh. Solo players keep their own flag.
-    const announce =
+  /** @param {import("#lib/row-events.js").RowEvents} events */
+  function reactToRows({ completed, uncompleted, waiting, tier, voice }) {
+    if (kinhRow !== null && uncompleted.includes(kinhRow)) closeKinh();
+
+    if (waiting.length > 0) {
+      const text = waiting.map((w) => w.num).join(", ");
+      announce(`Chờ ${text}`);
+      showToast(text);
+    } else if (completed.length > 0) {
+      dismissToast();
+    }
+
+    if (completed.length > 0) {
+      kinhRow = completed[completed.length - 1];
+      kinhConfetti = tier === 2;
+      announce(`Kinh! Hàng ${completed.map((row) => row + 1).join(", ")}`);
+      // The caller stops to check a win; carrying on is their decision.
+      if (settings.mode === "both") stopAutoCall();
+    }
+
+    // In "both" mode one device speaks for caller and player, so the
+    // caller's voice switch covers Chờ/Kinh too.
+    const speak =
       settings.voiceEnabledPlayer ||
       (settings.voiceEnabledMaster && settings.mode === "both");
-
-    // Set when pass 1 fires playBingo() this run, so pass 2 knows not to
-    // cut it off — playWaiting()/playBingo() both start with
-    // cancelPlayback(), so an unconditional pass-2 call would silence the
-    // win announcement in the exact "completed one row, one away on
-    // another" run where it matters most.
-    let announcedBingo = false;
-
-    // Pass 1: at most one bingo popup per render
-    for (let i = 0; i < g.length; i++) {
-      if (!celebratedRows.has(i) && isRowComplete(g, crossed, i)) {
-        celebratedRows.add(i);
-        notifiedWaitingRows.add(i);
-        congratsRow = i + 1;
-        showCongrats = true;
-        // Tier 2 confetti: 2nd bingo, OR 1st bingo while another row
-        // is one cell away. The previous "3+ bingos" threshold rarely
-        // fired on a 9-row card so most wins felt under-celebrated.
-        const hasActiveCho = g.some(
-          (_, r) =>
-            !celebratedRows.has(r) &&
-            getWaitingNumber(g, crossed, r) !== null,
-        );
-        celebrationTier =
-          celebratedRows.size >= 2 ||
-          (celebratedRows.size >= 1 && hasActiveCho)
-            ? 2
-            : 1;
-        if (announce) {
-          playBingo();
-          announcedBingo = true;
-        }
-        break;
-      }
-    }
-
-    // Pass 2: update waiting state for every non-celebrated row
-    for (let i = 0; i < g.length; i++) {
-      if (celebratedRows.has(i)) continue;
-      const waitNum = getWaitingNumber(g, crossed, i);
-      if (waitNum !== null && !notifiedWaitingRows.has(i)) {
-        notifiedWaitingRows.add(i);
-        showToast(`Chờ ${waitNum}`);
-        if (announce && !announcedBingo) playWaiting(waitNum);
-      } else if (waitNum === null && notifiedWaitingRows.has(i)) {
-        notifiedWaitingRows.delete(i);
-      }
-    }
-  });
+    if (!speak || !voice) return;
+    if (voice.clip === "kinh") playBingo();
+    else playWaiting(voice.num);
+  }
 
   // Stop any in-flight clip + dismiss any pending toast on unmount so
   // audio and timers don't outlive the board.
@@ -245,130 +245,116 @@
     dismissToast();
   });
 
-  // Bingo modal dismissal. Window-level Escape so it works regardless of
-  // which element holds focus (the inline backdrop button rarely does), plus
-  // a history sentinel so the Android back gesture closes the modal instead
-  // of leaving the app.
-  $effect(() => {
-    if (!showCongrats) return;
-    const dispose = pushOverlay(() => (showCongrats = false));
-    /** @param {KeyboardEvent} e */
-    const onKey = (e) => {
-      if (e.key === "Escape") showCongrats = false;
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      // No-op when back already popped the sentinel; pops it otherwise.
-      dispose();
-    };
-  });
-
-  // Auto-cross on master draws (only in "both" mode). Reads
-  // `masterState.called` directly — full history, no bus, no 1ms
-  // collision risk.
+  // Follow the caller in "both" mode. Reads the full `masterState.called`
+  // history, so draws made while the card was not mounted are caught up.
   //
-  // Self-write safety: this effect reads `crossed` and `lastHandledIndex`
-  // and may write both. Convergence is guaranteed because (a) writes are
-  // gated on `result.changed` / cursor-mismatch and (b) on re-run after
-  // a write, `applyMasterCalls`'s cursor-at-length short-circuit returns
-  // a no-op result. Don't unguard the writes without re-testing.
+  // The round check comes first: replaying onto marks from an earlier round
+  // would complete rows with numbers that were never called.
+  //
+  // Self-write safety: writes to `crossed` happen only on a reset (after
+  // which the round matches) or when a draw flips a cell (after which the
+  // cursor is at the end), so a re-run is always a no-op.
   $effect(() => {
+    const called = masterState.called;
+    const roundId = masterState.roundId ?? 0;
+    const check = checkCardRound({
+      mode: settings.mode,
+      roundId,
+      cardRound,
+      calledCount: called.length,
+      prevCalledCount,
+    });
+    prevCalledCount = called.length;
+    if (grid && check === "reset") {
+      const g = grid;
+      rowTrackers = createRowTrackers();
+      untrack(() => (crossed = resetMarks(g)));
+      return;
+    }
+    if (grid && check === "adopt") setCardRound(roundId);
+
     const result = applyMasterCalls({
       grid,
       crossed,
-      called: masterState.called,
+      called,
       lastHandledIndex,
       manualUnticks,
       mode: settings.mode,
     });
-    if (result.lastHandledIndex !== lastHandledIndex) {
-      lastHandledIndex = result.lastHandledIndex;
-    }
+    lastHandledIndex = result.lastHandledIndex;
     if (result.changed) crossed = result.crossed;
   });
 
-  // Detect master "Ván mới" — `called` length transitions from >0 → 0.
-  // Per locked product decision, force-clear player crossed (and
-  // manualUnticks) in both mode so a fresh round starts truly fresh.
-  //
-  // Self-write safety: explicit early-return when `len === prev` avoids
-  // a same-value write to `prevCalledLen` that could spuriously re-run.
-  $effect(() => {
-    const len = masterState.called.length;
-    const prev = prevCalledLen;
-    if (len === prev) return;
-    prevCalledLen = len;
-    if (prev > 0 && len === 0 && settings.mode === "both" && grid) {
-      crossed = grid.map((row) => row.map(() => false));
-      manualUnticks.clear();
-      lastHandledIndex = 0;
-      celebratedRows.clear();
-      notifiedWaitingRows.clear();
-    }
-  });
+  /** @param {number} roundId */
+  function setCardRound(roundId) {
+    cardRound = roundId;
+    saveCardRound(roundId, STORAGE_PREFIX);
+  }
 
-  function handleGenerate() {
-    if (grid && !confirm("Bạn có muốn tạo lại bảng không?")) return;
+  /**
+   * Forget everything marked, and return the marks to start from: blank, or
+   * in "both" mode the numbers called so far in this round. What was already
+   * announced is the caller's to forget (`rowTrackers`).
+   * @param {number[][]} g
+   */
+  function resetMarks(g) {
+    manualUnticks.clear();
+    dismissToast();
+    closeKinh();
+    const result = applyMasterCalls({
+      grid: g,
+      crossed: g.map((row) => row.map(() => false)),
+      called: masterState.called,
+      lastHandledIndex: 0,
+      manualUnticks,
+      mode: settings.mode,
+    });
+    lastHandledIndex = result.lastHandledIndex;
+    if (settings.mode === "both") setCardRound(masterState.roundId ?? 0);
+    return result.crossed;
+  }
+
+  function createCard() {
     cancelPlayback();
     const newGrid = generateGrid();
-    let newCrossed = newGrid.map((row) => row.map(() => false));
-    manualUnticks.clear();
-    // Replay master's called[] onto the fresh grid so the host doesn't
-    // restart from zero when they regenerate mid-game (locked decision).
-    if (settings.mode === "both") {
-      const result = applyMasterCalls({
-        grid: newGrid,
-        crossed: newCrossed,
-        called: masterState.called,
-        lastHandledIndex: 0,
-        manualUnticks,
-        mode: "both",
-      });
-      newCrossed = result.crossed;
-      lastHandledIndex = result.lastHandledIndex;
-    } else {
-      lastHandledIndex = masterState.called.length;
-    }
+    rowTrackers = createRowTrackers();
+    const newCrossed = resetMarks(newGrid);
     grid = newGrid;
     crossed = newCrossed;
     saveGrid(newGrid, STORAGE_PREFIX);
     saveCrossedState(newCrossed, STORAGE_PREFIX);
     saveManualUnticks(manualUnticks, STORAGE_PREFIX);
-    celebratedRows.clear();
-    notifiedWaitingRows.clear();
-    dismissToast();
-    showCongrats = false;
+  }
+
+  function clearMarks() {
+    if (!grid) return;
+    cancelPlayback();
+    // The row trackers stay: a row that was already announced and that the
+    // replay completes again is not a new Kinh.
+    crossed = resetMarks(grid);
+  }
+
+  // Both ask only when there are marks to lose.
+  function handleGenerate() {
+    if (hasMarks) asking = "new-card";
+    else createCard();
   }
 
   function handleClear() {
-    if (!grid) return;
-    const hasMarks = crossed.some((row) => row.some(Boolean));
-    if (hasMarks && !confirm("Bạn có muốn xoá tất cả đánh dấu không?")) return;
-    cancelPlayback();
-    let cleared = grid.map((row) => row.map(() => false));
-    manualUnticks.clear();
-    // In both mode, immediately replay master's called[] (locked
-    // decision: clear → re-cross all currently-called numbers).
-    if (settings.mode === "both") {
-      const result = applyMasterCalls({
-        grid,
-        crossed: cleared,
-        called: masterState.called,
-        lastHandledIndex: 0,
-        manualUnticks,
-        mode: "both",
-      });
-      cleared = result.crossed;
-      lastHandledIndex = result.lastHandledIndex;
-    } else {
-      lastHandledIndex = masterState.called.length;
-    }
-    crossed = cleared;
-    celebratedRows.clear();
-    notifiedWaitingRows.clear();
-    dismissToast();
-    showCongrats = false;
+    if (hasMarks) asking = "clear";
+    else clearMarks();
+  }
+
+  function confirmAsked() {
+    const action = asking;
+    asking = null;
+    if (action === "new-card") createCard();
+    else if (action === "clear") clearMarks();
+  }
+
+  function openCaller() {
+    settings.mode = "master";
+    saveSettings();
   }
 
   /**
@@ -422,24 +408,25 @@
   );
 </script>
 
-<div class="flex flex-wrap justify-center gap-3 mb-6">
+<!-- Always mounted: a live region that appears together with its text is
+     often not read out. -->
+<p role="status" class="sr-only">
+  {#key announcement.id}{announcement.text}{/key}
+</p>
+
+<div class="mb-4 flex gap-2 sm:mb-6 sm:justify-center sm:gap-3">
   <button
+    type="button"
     onclick={handleGenerate}
-    class="px-8 py-3 rounded-full font-semibold text-white
-           bg-rose-600 hover:bg-rose-700
-           active:scale-95 transition-all shadow-md"
+    class="btn btn-rose flex-1 px-4 text-[15px] sm:flex-none sm:px-8 sm:text-base"
   >
     Tạo bảng mới
   </button>
   {#if grid}
     <button
+      type="button"
       onclick={handleClear}
-      class="px-6 py-3 rounded-full font-semibold
-             text-slate-700 dark:text-slate-200
-             bg-white dark:bg-slate-800
-             border-2 border-slate-300 dark:border-slate-600
-             hover:bg-slate-50 dark:hover:bg-slate-700
-             active:scale-95 transition-all"
+      class="btn btn-outline px-4 text-[15px] sm:px-6 sm:text-base"
     >
       Xoá đánh dấu
     </button>
@@ -447,213 +434,141 @@
 </div>
 
 {#if grid}
-  <div class="relative">
-    <div
-      aria-label="Bảng lô tô"
-      class="rounded-md overflow-hidden shadow-xl shadow-slate-200/50 dark:shadow-black/30"
-    >
-      <div class="flex">
-        <!-- Left frame -->
-        <div class="section-divider-vertical" aria-hidden="true"></div>
-        <div class="flex-1">
-          {#each SECTIONS as startRow, sectionIdx (sectionIdx)}
-            <div
-              class="section-label {sectionHasWaiting[sectionIdx] ? 'section-label-waiting' : ''}"
-            >
-              {SECTION_LABELS[sectionIdx]}
-            </div>
-            <div class="loto-grid">
-              {#each grid.slice(startRow, startRow + 3).flat() as num, idx (idx)}
-                {@const row = startRow + Math.floor(idx / 9)}
-                {@const col = idx % 9}
-                {@const hasNumber = num > 0}
-                {@const isCrossed = hasNumber && !!crossed[row]?.[col]}
-                {@const rowComplete = hasNumber && rowCompleteness[row]}
-                {@const isWaitingCell = hasNumber && waitingCells.has(`${row},${col}`)}
-
-                {#if !hasNumber}
-                  <!-- Empty cell. Dark-mode dim is an overlay div, not a CSS
-                       filter, so we don't accidentally create a stacking
-                       context on every cell. -->
-                  <div
-                    aria-hidden="true"
-                    class="relative aspect-[3/4] sm:aspect-[3/5] border border-slate-400/50 dark:border-slate-600/40"
-                    style:background-color="var(--empty-cell-bg)"
-                  >
-                    <span
-                      aria-hidden="true"
-                      class="hidden dark:block absolute inset-0 bg-black/15 pointer-events-none"
-                    ></span>
-                  </div>
-                {:else}
-                  <button
-                    type="button"
-                    aria-label="Số {num}{isCrossed ? ', đã đánh dấu' : ''}{isWaitingCell ? ', đang chờ' : ''}"
-                    aria-pressed={isCrossed}
-                    onclick={() => handleCellClick(row, col)}
-                    class="tan-tan-num board-num relative flex items-center justify-center
-                           aspect-[3/4] sm:aspect-[3/5]
-                           border border-slate-400/50 dark:border-slate-600/40
-                           transition-all select-none cursor-pointer active:scale-90
-                           focus:outline-none focus:ring-2 focus:ring-inset focus:ring-rose-400
-                           {isWaitingCell ? 'cell-waiting' : ''}
-                           {isCrossed
-                             ? rowComplete
-                               ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-200'
-                               : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
-                             : 'bg-white dark:bg-slate-800 text-black dark:text-slate-100 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400'}"
-                  >
-                    {num}
-                    {#if isCrossed}
-                      <span
-                        aria-hidden="true"
-                        class="cell-crossed {rowComplete ? 'cell-crossed-win' : ''}"
-                      ></span>
-                    {/if}
-                  </button>
-                {/if}
-              {/each}
-            </div>
-          {/each}
-          <!-- Decorative bottom band (matches the section-label hatch).
-               Attribution lives in the page footer, not here, to avoid
-               duplicating "Made by miti99". -->
-          <div class="section-label" aria-hidden="true"></div>
-        </div>
-        <!-- Right frame -->
-        <div class="section-divider-vertical" aria-hidden="true"></div>
+  <!-- From md up the card is as wide as still lets it fit the window under
+       the page header, but never below 400px. -->
+  <div
+    role="group"
+    aria-label="Bảng lô tô"
+    class="player-card card-frame mx-auto w-full shadow-xl shadow-slate-200/50 dark:shadow-black/30
+           md:max-w-[max(400px,min(100%,(100dvh-340px)*0.75))]"
+  >
+    {#each SECTIONS as startRow, sectionIdx (sectionIdx)}
+      <div
+        class="section-label {sectionHasWaiting[sectionIdx] ? 'section-label-waiting' : ''}"
+      >
+        {SECTION_LABELS[sectionIdx]}
       </div>
-    </div>
+      <div class="loto-grid">
+        {#each grid.slice(startRow, startRow + 3).flat() as num, idx (idx)}
+          {@const row = startRow + Math.floor(idx / 9)}
+          {@const col = idx % 9}
+          {@const hasNumber = num > 0}
+          {@const isCrossed = hasNumber && !!crossed[row]?.[col]}
+          {@const rowComplete = hasNumber && rowCompleteness[row]}
+          {@const isWaitingCell = hasNumber && waitingCells.has(`${row},${col}`)}
 
-    {#if toast}
-      <!-- Centered overlay over the card. Lower opacity + pointer-events
-           routing keeps cell taps unblocked while the chip is visible.
-           Cell-pulse on the awaited number is the persistent visual
-           anchor; this chip is the textual fresh-event cue.
-           {#key toastId} forces a full remount on every showToast() call
-           so the 5s CSS fade-out always restarts from a fresh node — see
-           toastId's declaration for why a reused node was a real bug. -->
-      {#key toastId}
-        <div
-          role="status"
-          aria-live="polite"
-          class="absolute inset-0 z-10 flex items-center justify-center pointer-events-none"
-        >
-          <button
-            type="button"
-            onclick={dismissToast}
-            aria-label="Đóng thông báo"
-            class="pointer-events-auto px-6 py-3 rounded-2xl bg-amber-500/75 dark:bg-amber-600/75 text-white text-2xl sm:text-3xl font-black shadow-2xl animate-toast backdrop-blur-sm"
-          >
-            {toast}
-          </button>
-        </div>
-      {/key}
-    {/if}
-  </div>
-{:else}
-  <div class="text-center py-10">
-    <div
-      aria-hidden="true"
-      class="mx-auto max-w-xs opacity-30 pointer-events-none mb-6
-             rounded-md overflow-hidden border border-slate-300 dark:border-slate-600"
-    >
-      <div class="grid grid-cols-9 gap-px bg-slate-300 dark:bg-slate-700">
-        {#each PREVIEW_CELLS as i (i)}
-          {@const filled = i % 3 === 0}
-          <div
-            class="aspect-square text-[0.55rem] flex items-center justify-center
-                   text-black {filled ? 'bg-white dark:bg-slate-800 dark:text-slate-100' : ''}"
-            style:background-color={filled ? undefined : "var(--empty-cell-bg)"}
-          >
-            {filled ? ((i * 7) % 90) + 1 : ""}
-          </div>
+          {#if !hasNumber}
+            <!-- Empty cell. Dark-mode dim is an overlay div, not a CSS
+                 filter, so we don't accidentally create a stacking
+                 context on every cell. -->
+            <div
+              aria-hidden="true"
+              class="relative aspect-[3/4] border border-slate-400/50 dark:border-slate-600/40"
+              style:background-color="var(--empty-cell-bg)"
+            >
+              <span
+                aria-hidden="true"
+                class="hidden dark:block absolute inset-0 bg-black/15 pointer-events-none"
+              ></span>
+            </div>
+          {:else}
+            <button
+              type="button"
+              aria-label="Số {num}{isCrossed ? ', đã đánh dấu' : ''}{isWaitingCell ? ', đang chờ' : ''}"
+              aria-pressed={isCrossed}
+              onclick={() => handleCellClick(row, col)}
+              class="card-cell tan-tan-num relative flex items-center justify-center
+                     aspect-[3/4]
+                     border border-slate-400/50 dark:border-slate-600/40
+                     transition-all select-none cursor-pointer active:scale-90
+                     {isWaitingCell ? 'cell-waiting' : ''}
+                     {isCrossed
+                       ? rowComplete
+                         ? 'bg-sky-200 dark:bg-sky-900/60 text-sky-700 dark:text-sky-200'
+                         : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
+                       : 'bg-white dark:bg-slate-800 text-black dark:text-slate-100 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 dark:hover:text-rose-400'}"
+            >
+              {num}
+              {#if isCrossed}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  class="cell-crossed {rowComplete ? 'cell-crossed-win' : ''}"
+                >
+                  <line x1="0" y1="100" x2="100" y2="0" />
+                </svg>
+              {/if}
+            </button>
+          {/if}
         {/each}
       </div>
-    </div>
-    <p class="text-base text-slate-600 dark:text-slate-300 italic">
-      Nhấn
-      <span class="font-semibold text-rose-600 dark:text-rose-400 not-italic">"Tạo bảng mới"</span>
-      để bắt đầu chơi
-    </p>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
-      🎫 Chúc cả nhà một ván vui vẻ
-    </p>
-  </div>
-{/if}
-
-{#if showCongrats && celebrationTier >= 2}
-  <!-- z-[60] sits above the bingo modal (z-50) so confetti reads through
-       the backdrop blur instead of being dimmed by it. -->
-  <div
-    aria-hidden="true"
-    class="fixed inset-0 z-[60] pointer-events-none overflow-hidden"
-  >
-    {#each CONFETTI as i (i)}
-      <span
-        class="confetti"
-        style:--x="{(i * 8.3 + (i % 3) * 11) % 100}%"
-        style:--delay="{(i * 37) % 400}ms"
-        style:--rot="{(i * 67) % 360}deg"
-        style:--size="{(1.5 + ((i * 13) % 11) / 10).toFixed(2)}rem"
-      >
-        {CONFETTI_EMOJI[i % CONFETTI_EMOJI.length]}
-      </span>
     {/each}
   </div>
+{:else}
+  <PlayerEmptyState
+    onopencaller={settings.mode === "player" ? openCaller : null}
+  />
 {/if}
 
-{#if showCongrats}
+{#if toast}
+  <!-- Over the page title, clear of the card. Taps pass through it, and the
+       live region above carries the text for screen readers. The flex wrapper
+       centres it because the toast animation owns `transform`. -->
   <div
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="congrats-title"
-    use:focusTrap
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in"
+    aria-hidden="true"
+    class="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+8px)] z-40 flex justify-center px-2 pointer-events-none"
   >
-    <button
-      type="button"
-      aria-label="Đóng"
-      onclick={() => (showCongrats = false)}
-      class="absolute inset-0 cursor-default"
-    ></button>
-    <div
-      class="relative mx-4 max-w-sm w-full rounded-3xl bg-white dark:bg-slate-800 p-8 text-center shadow-2xl animate-pop-in"
-    >
+    {#key toast.id}
       <div
-        class="absolute -top-6 left-1/2 -translate-x-1/2 text-6xl animate-bounce-slow"
+        class="flex max-w-full items-baseline gap-2 rounded-full bg-[#fbbf24] px-6 py-2
+               text-2xl font-bold text-[#451a03] shadow-lg animate-toast"
       >
-        🎉
+        Chờ
+        <span class="tan-tan-num text-[2rem]">{toast.text}</span>
       </div>
-      <div class="absolute top-2 left-4 text-2xl animate-spin-slow">✨</div>
-      <div class="absolute top-2 right-4 text-2xl animate-spin-slow-reverse">
-        🎊
-      </div>
-
-      <h2
-        id="congrats-title"
-        class="mt-6 text-4xl font-black text-amber-600 dark:text-amber-400"
-      >
-        Kinh!
-      </h2>
-      <p class="mt-3 text-base text-slate-700 dark:text-slate-200">
-        Hàng
-        <span class="block text-5xl sm:text-6xl font-black text-rose-600 dark:text-rose-400 my-1 tabular-nums">
-          {congratsRow}
-        </span>
-        đã đầy đủ!
-      </p>
-      <p class="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-        Hãy hô to "Kinh!" 🎶
-      </p>
-      <button
-        onclick={() => (showCongrats = false)}
-        class="mt-6 px-8 py-2.5 rounded-full font-semibold text-white
-               bg-rose-600 hover:bg-rose-700
-               active:scale-95 transition-all shadow-md"
-      >
-        Tuyệt vời! 🥳
-      </button>
-    </div>
+    {/key}
   </div>
 {/if}
+
+{#if asking}
+  <ConfirmDialog
+    title={asking === "new-card" ? "Đổi bảng khác?" : "Xoá tất cả đánh dấu?"}
+    body={asking === "new-card"
+      ? "Các ô đã đánh dấu sẽ mất."
+      : settings.mode === "both"
+        ? "Các số đã xổ sẽ được đánh dấu lại."
+        : "Các ô đã đánh dấu sẽ mất."}
+    confirmLabel={asking === "new-card" ? "Đổi bảng" : "Xoá"}
+    onconfirm={confirmAsked}
+    oncancel={() => (asking = null)}
+  />
+{:else if kinhRow !== null}
+  {#key kinhRow}
+    <KinhDialog
+      rowNumber={kinhRow + 1}
+      numbers={kinhNumbers}
+      notCalled={kinhNotCalled}
+      confetti={kinhConfetti}
+      onclose={closeKinh}
+    />
+  {/key}
+{/if}
+
+<style>
+  .player-card {
+    container-type: inline-size;
+  }
+  /* Digits follow the card's width at any screen size, scaled by the "Cỡ chữ
+     bảng" setting; 9cqw keeps two digits inside a cell (11.1cqw). */
+  .card-cell {
+    font-size: min(
+      calc(max(1.375rem, 6cqw) * var(--board-text-scale, 1)),
+      9cqw
+    );
+  }
+  /* Inside the cell: the frame and the neighbouring cells would clip it. */
+  .card-cell:focus-visible {
+    outline-offset: -4px;
+  }
+</style>

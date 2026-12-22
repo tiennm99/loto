@@ -1,6 +1,7 @@
 @import "tailwindcss";
+@import "./fonts.css";
 /* Self-hosted Roboto Condensed Bold for the .tan-tan-num class
-   (player numbers + master hero). Fontsource declares per-subset
+   (every game number: card, board, tokens, countdown). Fontsource declares per-subset
    @font-face blocks with `unicode-range` so the browser only fetches
    the Vietnamese subset when those codepoints are rendered. Bold
    weight only — that's all .tan-tan-num uses. */
@@ -10,6 +11,20 @@
    on <html>, mirroring OS preference when theme="auto" or honoring the
    user's explicit pick when theme="light"/"dark". */
 @variant dark (&:where(.dark, .dark *));
+
+/* Side-by-side layout: laptops and TVs, plus phones held sideways, which are
+   wide enough for two columns but too short to stack anything. */
+@custom-variant wide {
+  @media (min-width: 64rem), (min-width: 40rem) and (max-height: 31.25rem) and (orientation: landscape) {
+    @slot;
+  }
+}
+
+@theme {
+  --font-sans:
+    "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Noto Color Emoji";
+}
 
 :root {
   /* Warm cream — keeps festive warmth without a radial gradient. */
@@ -22,6 +37,14 @@
      dividers/label flanks, so they always read as one unified band. */
   --section-accent: #1565c0;
   --section-band-bg: rgb(232 240 250 / 0.78);
+  /* Called-number token. The fill must differ from the page background, or
+     the token reads as an empty ring. */
+  --token-bg: #fde68a;
+  --token-ring: #0284c7;
+  --token-text: #0369a1;
+  /* Awaited-cell ring and fill. */
+  --waiting-ring: 180 83 9;
+  --waiting-bg: #fef3c7;
 }
 
 .dark {
@@ -31,6 +54,10 @@
   --foreground: #e2e8f0;
   --section-accent: #64b5f6;
   --section-band-bg: rgb(13 71 161 / 0.4);
+  --token-bg: #fef3c7;
+  --token-ring: #38bdf8;
+  --waiting-ring: 251 191 36;
+  --waiting-bg: #4d3a17;
 }
 
 html {
@@ -52,52 +79,57 @@ body {
   padding-left: env(safe-area-inset-left);
 }
 
-/* Board number sizes, scaled by the in-app "Cỡ chữ bảng" setting.
-   These replace Tailwind's text-* utilities on the grid cells: the wrapper
-   pins the WebView's textZoom to 100 (a 9-column fixed grid clips badly at
-   200% system font), so the app has to own the size control itself.
-   Player card and master board keep separate rungs — the player card has a
-   md: step the master board never had, and merging them would silently
-   enlarge the master board on desktop. */
-.board-num {
-  font-size: calc(1.25rem * var(--board-text-scale, 1));
+/* Host-board digits, scaled by the in-app "Cỡ chữ bảng" setting. The player
+   card sizes its own digits from the card's width. Cells are size containers
+   so the digits can be capped to the token: at "Rất lớn" on a 320px phone
+   they would spill out of the circle. */
+.master-cell {
+  container-type: inline-size;
 }
 .master-num {
-  font-size: calc(1.25rem * var(--board-text-scale, 1));
+  font-size: min(calc(1.375rem * var(--board-text-scale, 1)), 60cqw);
 }
 @media (min-width: 640px) {
-  .board-num,
   .master-num {
-    font-size: calc(1.5rem * var(--board-text-scale, 1));
-  }
-}
-@media (min-width: 768px) {
-  .board-num {
-    font-size: calc(1.875rem * var(--board-text-scale, 1));
+    font-size: min(calc(1.75rem * var(--board-text-scale, 1)), 60cqw);
   }
 }
 
 /* Equal-width grid cells */
 .loto-grid {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
+  /* minmax(0, …): large digits must never widen a column past its share. */
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 0;
 }
 
 .master-grid {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
+  /* minmax(0, …): large digits must never widen a column past its share. */
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 0;
 }
 
-/* Solid bars that frame and segment the player sheet. */
-.section-divider {
-  height: 4px;
-  background-color: var(--section-accent);
+/* Printed-card frame: one solid bar on all four sides. */
+.card-frame {
+  border: 4px solid var(--section-accent);
+  border-radius: 8px;
+  overflow: hidden;
 }
-.section-divider-vertical {
-  width: 4px;
-  background-color: var(--section-accent);
+
+/* Number token (con lô tô): a solid wooden disc with a painted ring. Used
+   for every called number — hero, recent draws, host board, win popup. */
+@layer components {
+  .token {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    border-radius: 9999px;
+    border: 3px solid var(--token-ring);
+    background-color: var(--token-bg);
+    color: var(--token-text);
+  }
 }
 
 .section-label {
@@ -126,8 +158,8 @@ body {
 }
 
 /* Persistent visual cue when any of the section's 3 rows is in "Chờ"
-   (one cell from bingo). Amber matches the toast — `bg-amber-500/95`
-   in PlayerBoard — so users associate the same colour with the same
+   (one cell from bingo). Amber matches the toast in
+   PlayerBoard, so users associate the same colour with the same
    meaning. Inset ring so the label band keeps its natural width. */
 .section-label-waiting {
   box-shadow: inset 0 0 0 2px rgb(245 158 11 / 0.6);
@@ -143,29 +175,24 @@ body {
   .section-label-waiting { animation: none; }
 }
 
-/* Per-cell waiting pulse — applied to the specific board cell that holds
-   the awaited number for a "Chờ" row. Amber inset ring + outer glow
-   breathe at 1.6s (Material 3 standard pulse cadence) to attract the
-   eye without fatigue over a long round. */
+/* Per-cell waiting cue — applied to the board cell that holds the awaited
+   number of a "Chờ" row. The fill and ring stay clearly visible through the
+   whole pulse; only the outer glow breathes. */
 .cell-waiting {
+  background-color: var(--waiting-bg);
+  box-shadow: inset 0 0 0 3px rgb(var(--waiting-ring));
   animation: cell-waiting-pulse 1.6s ease-in-out infinite;
 }
 @keyframes cell-waiting-pulse {
-  0%, 100% {
-    box-shadow:
-      inset 0 0 0 3px rgb(245 158 11 / 0.45);
-  }
+  0%, 100% { box-shadow: inset 0 0 0 3px rgb(var(--waiting-ring) / 0.85); }
   50% {
     box-shadow:
-      inset 0 0 0 3px rgb(245 158 11 / 0.95),
+      inset 0 0 0 3px rgb(var(--waiting-ring)),
       0 0 8px 2px rgb(245 158 11 / 0.5);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cell-waiting {
-    animation: none;
-    box-shadow: inset 0 0 0 3px rgb(245 158 11 / 0.7);
-  }
+  .cell-waiting { animation: none; }
 }
 
 /* Tân Tân BAMBOORAFT-style number — tall, condensed, heavy black. Stack
@@ -189,7 +216,11 @@ body {
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pop-in { 0% { opacity: 0; transform: scale(0.5); } 70% { transform: scale(1.05); } 100% { opacity: 1; transform: scale(1); } }
-@keyframes bounce-slow { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-12px); } }
+/* Vertical only: Tailwind centres the emoji through the separate `translate`
+   property, so a translateX here would shift it twice. */
+@keyframes bounce-slow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes token-drop { 0% { transform: scale(0.6) rotate(-14deg); } 65% { transform: scale(1.06) rotate(3deg); } 100% { transform: scale(1) rotate(0); } }
 @keyframes spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes toast {
   0% { opacity: 0; transform: scale(0.8); }
@@ -201,6 +232,9 @@ body {
 
 .animate-fade-in { animation: fade-in 0.2s ease-out; }
 .animate-pop-in { animation: pop-in 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.animate-sheet-up { animation: sheet-up 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+/* One short roll when a new number lands in the hero. */
+.animate-token-drop { animation: token-drop 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
 .animate-bounce-slow { animation: bounce-slow 1.5s ease-in-out infinite; }
 .animate-spin-slow { animation: spin-slow 3s linear infinite; }
 .animate-spin-slow-reverse { animation: spin-slow 3s linear infinite reverse; }
@@ -227,37 +261,91 @@ body {
   will-change: transform, opacity;
 }
 
-/* Diagonal slash drawn via a CSS gradient stripe centered on the
-   anti-diagonal of the cell. Per-cell aspect ratio means the visible
-   line tracks naturally with the cell's diagonal regardless of mobile
-   vs sm+ aspect, and the inset keeps the slash off the cell edges so
-   adjacent cells don't blur into one continuous stripe. */
+/* Diagonal slash on a marked cell: an SVG line stretched to the cell with a
+   non-scaling stroke, so its width is constant at any aspect ratio. The
+   inset keeps it off the cell edges, otherwise neighbouring marks blur into
+   one continuous stripe. */
 .cell-crossed {
   position: absolute;
-  inset: 6px;
+  inset: 5px;
+  width: calc(100% - 10px);
+  height: calc(100% - 10px);
   pointer-events: none;
-  background-image: linear-gradient(
-    to bottom right,
-    transparent calc(50% - 1.5px),
-    #ef4444,
-    transparent calc(50% + 1.5px)
-  );
+  stroke: #ef4444;
+  stroke-width: 3.5px;
+  stroke-linecap: round;
   animation: cross-draw 200ms ease-out;
 }
-/* Winning-row slash uses sky blue instead of red so a completed row
-   reads as "win" rather than "marked off". */
+.cell-crossed line {
+  vector-effect: non-scaling-stroke;
+}
+/* A completed row reads as "win" rather than "marked off". */
 .cell-crossed-win {
-  background-image: linear-gradient(
-    to bottom right,
-    transparent calc(50% - 1.5px),
-    #0284c7,
-    transparent calc(50% + 1.5px)
-  );
+  stroke: #0284c7;
+}
+
+/* Buttons. Flat, pill-shaped, at least 48px tall. */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3rem;
+    padding: 0.5rem 1.25rem;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    font-weight: 700;
+    white-space: nowrap;
+    color: #fff;
+    transition: background-color 150ms, border-color 150ms, scale 150ms;
+  }
+  .btn:active {
+    scale: 0.95;
+  }
+  .btn-rose { background-color: #e11d48; }
+  .btn-rose:hover { background-color: #be123c; }
+  /* amber-700, not 600: white text on 600 is only 3.2:1. */
+  .btn-amber { background-color: #b45309; }
+  .btn-amber:hover { background-color: #92400e; }
+  .btn-sky { background-color: #0369a1; }
+  .btn-sky:hover { background-color: #075985; }
+  .btn-outline {
+    color: #334155;
+    background-color: #fff;
+    border-color: #cbd5e1;
+  }
+  .btn-outline:hover { background-color: #f8fafc; }
+  .btn-outline-amber {
+    color: #b45309;
+    background-color: transparent;
+    border-color: currentColor;
+  }
+  .btn-outline-amber:hover { background-color: #fef3c7; }
+  .dark .btn-outline {
+    color: #e2e8f0;
+    background-color: #1e293b;
+    border-color: #475569;
+  }
+  .dark .btn-outline:hover { background-color: #334155; }
+  .dark .btn-outline-amber { color: #fbbf24; }
+  .dark .btn-outline-amber:hover { background-color: #1e293b; }
+}
+
+/* One focus ring everywhere, for keyboard focus only — a tapped cell must
+   not keep a ring that looks like a game state. */
+:where(button, a, input, [tabindex]):focus-visible {
+  outline: 3px solid #e11d48;
+  outline-offset: 2px;
+}
+.dark :where(button, a, input, [tabindex]):focus-visible {
+  outline-color: #fb7185;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in,
   .animate-pop-in,
+  .animate-sheet-up,
+  .animate-token-drop,
   .animate-bounce-slow,
   .animate-spin-slow,
   .animate-spin-slow-reverse,

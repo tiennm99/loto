@@ -17,6 +17,10 @@
  * precached at the base URL only if `sw.js` was generated after SvelteKit
  * prerendered (see `svelteKitPWA` in vite.config.js).
  *
+ * Finally checks `build/index.html` itself: SvelteKit replaces only the first
+ * occurrence of each `src/app.html` placeholder, so one written in a comment
+ * swallows the real head tags and leaves the live one as visible text.
+ *
  * Usage: run AFTER `npm run build` / `npm run build:gh` (see package.json's
  * `verify:pwa` script), with the same `BUILD_PROFILE`/`NEXT_BASE_PATH` env
  * the build used.
@@ -126,6 +130,24 @@ if (!swSrc.includes(`{url:"${indexUrl}",revision:`)) {
 }
 if (!swSrc.includes(`createHandlerBoundToURL("${indexUrl}")`)) {
   fail(`${swPath} doesn't route navigations to "${indexUrl}".`);
+}
+
+// --- the page's own HTML has its placeholders filled and its CSS linked ---
+const indexPath = join(BUILD_DIR, "index.html");
+if (!existsSync(indexPath)) {
+  fail(`${indexPath} not found — was the index page prerendered?`);
+} else {
+  const html = readFileSync(indexPath, "utf8");
+  const stylesheet = /<link\b[^>]*\brel=["']?stylesheet\b/i;
+  const comments = html.match(/<!--[\s\S]*?-->/g) ?? [];
+  if (html.includes("%sveltekit.")) {
+    fail(`${indexPath} still contains a "%sveltekit." placeholder.`);
+  }
+  if (comments.some((c) => stylesheet.test(c))) {
+    fail(`${indexPath} has its stylesheet link inside an HTML comment.`);
+  } else if (!stylesheet.test(html)) {
+    fail(`${indexPath} links no stylesheet.`);
+  }
 }
 
 if (!ok) process.exit(1);

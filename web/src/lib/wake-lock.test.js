@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { _resetWakeLockForTest, setWakeLock } from "./wake-lock.js";
 
 class FakeSentinel {
@@ -130,6 +130,47 @@ describe("wake-lock", () => {
 
     // Must not leak a lock the UI already considers dropped.
     expect(late.released).toBe(true);
+  });
+
+  it("ends with one held lock after on, off, on during a pending request", async () => {
+    /** @type {((s: FakeSentinel) => void)[]} */
+    const pending = [];
+    requestImpl = () => new Promise((resolve) => pending.push(resolve));
+
+    setWakeLock(true);
+    setWakeLock(false);
+    setWakeLock(true);
+    expect(requestCount).toBe(1);
+
+    const first = new FakeSentinel();
+    pending[0](first);
+    await vi.waitFor(() => expect(requestCount).toBe(2));
+    const second = new FakeSentinel();
+    pending[1](second);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(first.released).toBe(true);
+    expect(second.released).toBe(false);
+    setWakeLock(false);
+    expect(second.released).toBe(true);
+  });
+
+  it("does not retry after a refusal, even when toggled meanwhile", async () => {
+    /** @type {(e: Error) => void} */
+    let refuse = () => {};
+    requestImpl = () =>
+      new Promise((_, reject) => {
+        refuse = reject;
+      });
+
+    setWakeLock(true);
+    setWakeLock(false);
+    setWakeLock(true);
+    refuse(new Error("battery saver"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(requestCount).toBe(1);
   });
 
   it("no-ops without navigator.wakeLock", () => {

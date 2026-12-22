@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it } from "vitest";
-import { applyMasterCalls } from "./player-auto-cross.js";
+import { applyMasterCalls, checkCardRound } from "./player-auto-cross.js";
 
 /** @param {number} num */
 function gridWith(num) {
@@ -131,5 +131,58 @@ describe("applyMasterCalls", () => {
     });
     expect(r.changed).toBe(false);
     expect(r.crossed).toBe(crossed);
+  });
+});
+
+describe("checkCardRound", () => {
+  const base = {
+    mode: /** @type {const} */ ("both"),
+    roundId: 200,
+    cardRound: 200,
+    calledCount: 5,
+    prevCalledCount: 4,
+  };
+
+  it("keeps the marks within the same round", () => {
+    expect(checkCardRound(base)).toBe("keep");
+  });
+
+  it("resets a card that was synced to another round", () => {
+    expect(checkCardRound({ ...base, cardRound: 100 })).toBe("reset");
+  });
+
+  it("resets when the caller has not drawn yet in the new round", () => {
+    expect(
+      checkCardRound({
+        ...base,
+        cardRound: 100,
+        calledCount: 0,
+        prevCalledCount: 0,
+      }),
+    ).toBe("reset");
+  });
+
+  it("adopts the round without clearing when the card has none", () => {
+    expect(checkCardRound({ ...base, cardRound: 0 })).toBe("adopt");
+  });
+
+  it("keeps the marks when the caller's round is unknown", () => {
+    expect(checkCardRound({ ...base, roundId: 0, cardRound: 100 })).toBe(
+      "keep",
+    );
+  });
+
+  it("resets when the called list empties, even without a card round", () => {
+    expect(checkCardRound({ ...base, cardRound: 0, calledCount: 0 })).toBe(
+      "reset",
+    );
+  });
+
+  it("never touches the card outside both mode", () => {
+    for (const mode of /** @type {const} */ (["player", "master"])) {
+      expect(
+        checkCardRound({ ...base, mode, cardRound: 100, calledCount: 0 }),
+      ).toBe("keep");
+    }
   });
 });

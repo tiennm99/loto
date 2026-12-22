@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Track every Audio instance the module constructs. Since voice.js now
-// keeps a single reusable <audio> element for the module's lifetime (M6
-// fix — one element, `.src` swapped per clip, so it stays iOS-unlocked
-// across every subsequent play()), this array should never grow past 1
-// within a test.
+// Track every Audio instance the module constructs. voice.js keeps a single
+// reusable <audio> element for the module's lifetime (one element, `.src`
+// swapped per clip, so it stays iOS-unlocked across every subsequent
+// play()), so this array should never grow past 1 within a test.
 /** @type {any[]} */
 let audios = [];
 
@@ -14,6 +13,7 @@ class FakeAudio {
     this.src = "";
     this.preload = "";
     this.currentTime = 0;
+    this.duration = NaN;
     this.onended = null;
     this.onerror = null;
     this.paused = true;
@@ -70,7 +70,7 @@ describe("voice — playback cancellation", () => {
     const a = audios[audios.length - 1];
     expect(a.src).toMatch(/\/3\.mp3$/);
     voice.playNumber(5);
-    // Single shared element (M6 fix) — src swapped in place, no 2nd
+    // Single shared element — src swapped in place, no 2nd
     // Audio instance constructed.
     expect(audios.length).toBe(1);
     expect(a.src).toMatch(/\/5\.mp3$/);
@@ -120,7 +120,7 @@ describe("voice — playback cancellation", () => {
   });
 });
 
-describe("voice — iOS unlock (M6)", () => {
+describe("voice — iOS unlock", () => {
   it("unlockAudio primes the shared element exactly once", () => {
     voice.unlockAudio();
     expect(audios.length).toBe(1);
@@ -161,5 +161,186 @@ describe("voice — iOS unlock (M6)", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(audios[0].paused).toBe(true);
+  });
+});
+
+describe("voice — number, then event", () => {
+  const CLIP_S = 1.75;
+  const flush = async () => {
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+  };
+  /** Let `seconds` of playback pass on both the element and the timers. */
+  const elapse = async (/** @type {number} */ seconds) => {
+    audios[0].currentTime += seconds;
+    vi.advanceTimersByTime(seconds * 1000);
+    await flush();
+  };
+  /** End the current clip the way a browser does. */
+  const endClip = async () => {
+    audios[0].paused = true;
+    audios[0].onended?.();
+    await flush();
+  };
+  const playing = () => audios[0].src.replace(/^.*\/(\w+)\.mp3$/, "$1");
+
+  /** Start a number whose clip length is known. */
+  const callNumber = async (/** @type {number} */ n) => {
+    voice.playNumber(n);
+    audios[0].duration = CLIP_S;
+    audios[0].currentTime = 0;
+    await flush();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    settings.mode = "both";
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("an event waits for the number's speech, not for its silent tail", async () => {
+    await callNumber(51);
+    voice.playWaiting(70);
+    await flush();
+    expect(playing()).toBe("51");
+    expect(audios[0].paused).toBe(false);
+    await elapse(0.9);
+    expect(playing()).toBe("51");
+    await elapse(0.1);
+    expect(playing()).toBe("cho");
+    expect(audios[0].paused).toBe(false);
+  });
+
+  it("an event requested before the clip has loaded still waits", async () => {
+    voice.playNumber(51);
+    voice.playBingo();
+    audios[0].duration = CLIP_S;
+    await flush();
+    expect(playing()).toBe("51");
+    await elapse(1);
+    expect(playing()).toBe("kinh");
+  });
+
+  it("a clip that buffers holds the event back until it is really over", async () => {
+    await callNumber(51);
+    voice.playBingo();
+    vi.advanceTimersByTime(1000); // wall clock only: playback is stalled
+    await flush();
+    expect(playing()).toBe("51");
+    await elapse(1);
+    expect(playing()).toBe("kinh");
+  });
+
+  it("falls back to the end of the clip when its length is unknown", async () => {
+    voice.playNumber(51);
+    voice.playBingo();
+    await flush();
+    vi.advanceTimersByTime(5000);
+    await flush();
+    expect(playing()).toBe("51");
+    await endClip();
+    expect(playing()).toBe("kinh");
+  });
+
+  it("kinh beats chờ in either order, and only one event follows", async () => {
+    for (const order of [["cho", "kinh"], ["kinh", "cho"]]) {
+      await callNumber(51);
+      for (const e of order) {
+        if (e === "cho") voice.playWaiting(70);
+        else voice.playBingo();
+      }
+      await elapse(1);
+      expect(playing()).toBe("kinh");
+      await endClip();
+      expect(playing()).toBe("kinh");
+      expect(audios[0].paused).toBe(true);
+    }
+  });
+
+  it("chờ does not cut off a kinh that is already playing", async () => {
+    voice.playBingo();
+    await flush();
+    voice.playWaiting(70);
+    await flush();
+    expect(playing()).toBe("kinh");
+    await endClip();
+    voice.playWaiting(70);
+    await flush();
+    expect(playing()).toBe("cho");
+  });
+
+  it("the next number cancels the number and its queued event", async () => {
+    await callNumber(51);
+    voice.playBingo();
+    await elapse(0.5);
+    await callNumber(12);
+    expect(playing()).toBe("12");
+    await elapse(1);
+    await endClip();
+    expect(playing()).toBe("12");
+  });
+
+  it("the next number cancels an event that is playing", async () => {
+    await callNumber(51);
+    voice.playWaiting(70);
+    await elapse(1);
+    expect(playing()).toBe("cho");
+    await callNumber(12);
+    expect(playing()).toBe("12");
+    expect(audios[0].paused).toBe(false);
+  });
+
+  it("an event during the silent tail plays at once", async () => {
+    await callNumber(51);
+    await elapse(1.1);
+    voice.playBingo();
+    await flush();
+    expect(playing()).toBe("kinh");
+  });
+
+  it("cancelPlayback drops the queued event", async () => {
+    await callNumber(51);
+    voice.playBingo();
+    voice.cancelPlayback();
+    await elapse(3);
+    expect(playing()).toBe("51");
+    expect(audios[0].paused).toBe(true);
+  });
+
+  it("a number that cannot play does not swallow its event", async () => {
+    voice.playNumber(51);
+    voice.playBingo();
+    audios[0].onerror?.();
+    await flush();
+    expect(playing()).toBe("kinh");
+  });
+
+  it("a number paused by the system does not block the event", async () => {
+    await callNumber(51);
+    voice.playBingo();
+    audios[0].pause();
+    await elapse(1);
+    expect(playing()).toBe("kinh");
+  });
+
+  it("the late rejection of a replaced clip leaves the new clip alone", async () => {
+    /** @type {(e: Error) => void} */
+    let rejectFirst = () => {};
+    voice.unlockAudio();
+    audios[0].play = () =>
+      new Promise((_, reject) => {
+        rejectFirst = reject;
+      });
+    voice.playNumber(51);
+    delete audios[0].play;
+    await callNumber(12);
+    rejectFirst(new Error("AbortError"));
+    await flush();
+    voice.playBingo();
+    await flush();
+    expect(playing()).toBe("12");
+    await elapse(1);
+    expect(playing()).toBe("kinh");
   });
 });

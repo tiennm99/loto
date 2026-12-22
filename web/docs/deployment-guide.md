@@ -35,6 +35,7 @@ No external secrets; the workflow uses GitHub's built-in `pages` and
 
 ### Local Dev
 ```bash
+cd web
 npm install
 npm run dev
 ```
@@ -52,9 +53,8 @@ For browser-based development (VS Code in browser):
 code-server --no-auth
 ```
 
-**2. Create `.env.local`** in project root:
+**2. Create `.env.local`** in `web/`:
 ```
-VITE_DEV_PROFILE=codeserver
 CODESERVER_HOST=your-machine.example.com
 CODESERVER_PORT=3000
 ```
@@ -111,9 +111,9 @@ Generates:
 ## Environment Variables
 
 ### Development (code-server only)
-- `VITE_DEV_PROFILE` — set to "codeserver" to enable proxy mode
+- `VITE_DEV_PROFILE` — "codeserver" enables proxy mode; `npm run dev:codeserver` sets it
 - `CODESERVER_HOST` — hostname for HMR proxy
-- `CODESERVER_PORT` — port (default 3000)
+- `CODESERVER_PORT` — port (default 3000; also the port of plain `npm run dev`)
 
 ### Build-Time
 - `BUILD_PROFILE` — set to `gh` for GitHub Pages build (basePath `/loto`). The
@@ -138,11 +138,12 @@ Generates:
 
 One workflow, `.github/workflows/ci.yml`, covers PRs and pushes to `main`:
 
-- **`test`** — `npm test`. Every other job depends on it, so a red suite
-  blocks all deploys.
+- **`test`** — lint, type check and unit tests. Both builds depend on it, so a
+  failure blocks all deploys.
 - **`build`** — a two-entry matrix producing the only two web builds in the
   run: `npm run build` (base `""`, artifact `web-build`) and `npm run build:gh`
-  (base `/loto`, artifact `web-build-gh`).
+  (base `/loto`, artifact `web-build-gh`). Each is checked with
+  `npm run verify:pwa`.
 - **`deploy-pages`** — canonical deploy; publishes `web-build-gh`.
 - **`deploy-firebase`** / **`preview-firebase`** — Firebase live channel on
   `main`, preview channel on same-repo PRs; both consume `web-build`.
@@ -156,9 +157,9 @@ standalone because no `ci` run exists to take artifacts from.
 
 - [x] Static export via adapter-static (no server overhead)
 - [x] Tailwind 4 purged for production size
-- [x] localStorage reduces bundle—no API calls
-- [x] Images minimal (mostly CSS gradients + emojis)
-- [x] Fonts: Roboto Condensed self-hosted via @fontsource
+- [x] No API calls; state in localStorage
+- [x] No images besides the icons
+- [x] Fonts (Be Vietnam Pro, Roboto Condensed) self-hosted via @fontsource, split by subset
 
 Bundle analysis: Run `npm run build && ls -lh build/` to inspect file sizes.
 
@@ -169,5 +170,3 @@ Bundle analysis: Run `npm run build && ls -lh build/` to inspect file sizes.
 - localStorage scoped to origin
 - No external API calls (offline-capable)
 - GitHub Pages serves HTTPS by default
-
-Last reviewed: 2026-05-09

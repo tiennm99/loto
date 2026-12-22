@@ -91,7 +91,8 @@ export function focusTrap(node) {
     destroy() {
       node.removeEventListener("keydown", onKeydown);
       unlockBodyScroll();
-      previouslyFocused?.focus();
+      // The page did not move while scroll was locked, so it must not now.
+      previouslyFocused?.focus({ preventScroll: true });
     },
   };
 }

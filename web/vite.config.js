@@ -10,7 +10,7 @@ import { resolveBase } from "./base-path.js";
 
 // Precache the default voice's clips so the app is fully offline-capable
 // on first install (without bloating the install with every voice).
-// Alternate voices fall through to runtime CacheFirst on first play.
+// `lib/voice-cache.js` stores another voice when the user picks it.
 // `audio-manifest.js` is the single source of truth for voice ids; we
 // duplicate the read here because vite.config can't import .svelte.js.
 const audioManifest = JSON.parse(
@@ -163,9 +163,9 @@ export default defineConfig(({ mode }) => {
           dontCacheBustURLsMatching: /^client\/_app\/immutable\//,
           navigateFallback: `${base}/`,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          // App shell + DEFAULT voice clips → guaranteed offline. Other
-          // voices fall through to the CacheFirst runtime rule below
-          // (cached on first play, offline thereafter).
+          // App shell + DEFAULT voice clips → guaranteed offline. Another
+          // voice is fetched whole by `lib/voice-cache.js` and stored by the
+          // CacheFirst runtime rule below.
           additionalManifestEntries: defaultVoicePrecacheEntries,
           runtimeCaching: [
             {
@@ -176,18 +176,18 @@ export default defineConfig(({ mode }) => {
                 expiration: {
                   // Headroom for future voice growth: 4× current 184 clips.
                   maxEntries: 400,
-                  // 7d (was 30d). A clip stays cached as long as it gets
-                  // played at least once a week. Voices that go unused
-                  // for 7d fall out and re-fetch on next play —
-                  // approximates LRU without a custom workbox plugin.
-                  // Each clip <200KB so re-fetch cost is negligible.
-                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                  // No maxAgeSeconds: a voice downloaded for one party must
+                  // still be there at the next, months later.
                   // Belt-and-suspenders for the rare quota-pressure case
                   // (lots of voices precached + other origins competing).
                   purgeOnQuotaError: true,
                 },
                 // Audio is same-origin → no need to allow opaque (0).
+                // The 206 answers to <audio> Range requests are not
+                // storable; only voice-cache.js's plain fetches fill this.
                 cacheableResponse: { statuses: [200] },
+                // Slices the stored clip into the 206 that <audio> asks for.
+                rangeRequests: true,
               },
             },
           ],

@@ -60,27 +60,33 @@ async function acquire() {
   if (!supported() || !wanted || sentinel || acquiring) return;
   acquiring = true;
   const token = generation;
+  let stale = false;
   try {
     const next = await /** @type {any} */ (navigator).wakeLock.request(
       "screen",
     );
-    if (token !== generation || !wanted) {
+    stale = token !== generation;
+    if (stale) {
       // Turned off while we awaited — drop it rather than hold a lock
       // nobody asked for.
       void next.release?.();
-      return;
+    } else {
+      sentinel = next;
+      // The system drops the lock on its own (screen off, battery saver).
+      // Clear our handle so the next visibilitychange can re-acquire.
+      next.addEventListener?.("release", () => {
+        if (sentinel === next) sentinel = null;
+      });
     }
-    sentinel = next;
-    // The system drops the lock on its own (screen off, battery saver).
-    // Clear our handle so the next visibilitychange can re-acquire.
-    next.addEventListener?.("release", () => {
-      if (sentinel === next) sentinel = null;
-    });
   } catch {
     /* hidden page, battery saver, permissions policy — nothing to do */
   } finally {
     acquiring = false;
   }
+  // Turned off and on again while we awaited: the second "on" was skipped
+  // because of `acquiring`, so request for it now. Never after a refusal,
+  // which would loop for as long as the system keeps refusing.
+  if (stale && wanted) await acquire();
 }
 
 function releaseNow() {

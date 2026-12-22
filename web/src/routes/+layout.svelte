@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import "../app.css";
   import { loadMaster } from "#lib/master-store.svelte.js";
-  import { loadSettings } from "#lib/settings-store.svelte.js";
+  import { loadSettings, settings } from "#lib/settings-store.svelte.js";
   import {
     activeTab,
     claimActiveTab,
@@ -15,19 +15,28 @@
     showUpdatePrompt,
     updatePrompt,
   } from "#lib/update-prompt.svelte.js";
+  import { cacheVoice } from "#lib/voice-cache.js";
 
   let { children } = $props();
 
-  // Hydrate global stores once so children mount with consistent state.
-  // Master state must hydrate before PlayerBoard reads `masterState.called`
-  // length — see the mode-mount race fix in the consistency refactor.
+  // Hydrate the global stores before anything renders (the app is
+  // client-only, so storage is available here): the first frame already has
+  // the saved mode, and PlayerBoard reads the full `masterState.called`.
+  loadSettings();
+  loadMaster();
+
   // The active-tab cleanup is returned so HMR / route changes close the
   // BroadcastChannel cleanly.
   onMount(() => {
-    loadSettings();
-    loadMaster();
+    // Static title from app.html, shown while the scripts load.
+    document.getElementById("splash")?.remove();
     registerServiceWorker();
     return watchActiveTab();
+  });
+
+  // On start and whenever another voice becomes the active one.
+  $effect(() => {
+    void cacheVoice(settings.voice);
   });
 
   // SvelteKit renders `src/app.html` itself, so vite-plugin-pwa never gets a
@@ -89,17 +98,21 @@
   {@render children()}
 
   {#if updatePrompt.visible}
-    <!-- Small corner banner, never a full-screen overlay — must never sit
-         over the board or the master "Số vừa xổ" hero mid-round. Reload
+    <!-- Small banner, never a full-screen overlay. Below the `wide`
+         breakpoint the caller bar is fixed to the bottom edge, so the banner
+         floats above it and the draw button stays reachable. Reload
          only ever happens from the explicit "Tải lại" tap (see
          lib/update-prompt.svelte.js's module doc for why). -->
     <div
       role="status"
       aria-live="polite"
-      class="fixed z-40 bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 sm:left-auto sm:max-w-xs
+      class="fixed z-40 inset-x-4
+             bottom-[calc(6rem+env(safe-area-inset-bottom))]
+             wide:bottom-[calc(1rem+env(safe-area-inset-bottom))]
+             sm:inset-x-auto sm:right-4 sm:left-auto sm:max-w-sm
              flex items-center gap-3 rounded-2xl bg-white dark:bg-slate-800
              border border-slate-200 dark:border-slate-600
-             px-4 py-3 shadow-2xl animate-fade-in"
+             px-4 py-2 shadow-2xl animate-fade-in"
     >
       <p class="flex-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
         Có bản mới. Tải lại?
@@ -107,18 +120,16 @@
       <button
         type="button"
         onclick={applyUpdate}
-        class="shrink-0 px-4 py-1.5 rounded-full font-semibold text-white text-sm
-               bg-rose-600 hover:bg-rose-700 active:scale-95 transition-all shadow-md"
+        class="btn btn-rose min-h-11 shrink-0 px-4 text-sm"
       >
         Tải lại
       </button>
       <button
         type="button"
         onclick={dismissUpdate}
-        aria-label="Đóng thông báo cập nhật"
-        class="shrink-0 px-2 py-1.5 rounded-full text-sm font-medium
-               text-slate-500 dark:text-slate-400
-               hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+        class="min-h-11 shrink-0 rounded-full px-2 text-sm font-medium
+               text-slate-600 dark:text-slate-300
+               hover:text-slate-800 dark:hover:text-slate-100 transition-colors"
       >
         Để sau
       </button>

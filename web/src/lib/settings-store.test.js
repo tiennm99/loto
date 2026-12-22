@@ -379,6 +379,36 @@ describe("settings-store — applyTheme via load/save", () => {
   });
 });
 
+describe("settings-store — theme-color follows the app theme", () => {
+  const themeColor = () =>
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.getAttribute("content");
+
+  beforeEach(() => {
+    document.head.innerHTML = '<meta name="theme-color" content="#1565c0" />';
+  });
+
+  it("uses the page background in dark and the brand blue in light", () => {
+    mockMatchMedia(false);
+    settings.theme = "dark";
+    saveSettings();
+    expect(themeColor()).toBe("#050813");
+    settings.theme = "light";
+    saveSettings();
+    expect(themeColor()).toBe("#1565c0");
+  });
+
+  it("follows the OS while the theme is auto", () => {
+    const { fire } = mockMatchMedia(true);
+    settings.theme = "auto";
+    saveSettings();
+    expect(themeColor()).toBe("#050813");
+    fire(false);
+    expect(themeColor()).toBe("#1565c0");
+  });
+});
+
 describe("settings-store — boardTextScale", () => {
   it("defaults to 1", () => {
     expect(DEFAULT_SETTINGS.boardTextScale).toBe(1);

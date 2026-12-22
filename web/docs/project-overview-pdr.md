@@ -16,10 +16,10 @@ That format is intentionally out of scope.
 - **Card**: 9 rows × 9 columns. Exactly **5 numbers per row** AND exactly
   **5 numbers per column** (45 numbers per card; 36 blanks).
 - **Visual layout**: card displayed as 3 stacked 3×9 mini-cards with
-  traditional separator labels — *Tân Tân*, *An khang thịnh vượng*,
-  *Tân Tân tốt nhất* — matching the physical Tân Tân BAMBOORAFT paper
-  sheet (tall non-square cells on mobile, wider on sm+; condensed bold black numbers on white,
-  purple empty-cell background by default — Excel Standard Purple `#7030A0`).
+  separator labels — *Lô tô*, *TN1 (2014-2017)*, *Độc-Đỉnh-Điên* — in the
+  layout of the physical Tân Tân BAMBOORAFT paper sheet (tall 3:4 cells,
+  condensed bold black numbers on white, purple empty-cell background by
+  default — Excel Standard Purple `#7030A0`).
 - **Column ranges**: col 0 = 1–9, col 1 = 10–19, …, col 7 = 70–79,
   col 8 = 80–90.
 - **Within a column**: numbers placed top-to-bottom in **ascending** order.
@@ -32,17 +32,19 @@ That format is intentionally out of scope.
   may keep playing further rows (game does not end).
 - **Waiting state**: when a row needs only 1 number, app announces **"Chờ N"**.
 - **Host (quản trò)** draws numbers from a shuffled 1–90 deck, tracks them on
-  a master board with circular tokens (light-blue ring and cream fill when
-  called, dim when uncalled, red ring + scale on the most
-  recent draw), and may also play their own card.
-- **Settings**: gear icon in headers opens a modal with 5 fieldsets:
-  - Giao diện: theme switcher (auto / light / dark; auto mirrors OS pref)
-  - Chế độ quản trò: toggle to show MasterPanel on `/`
-  - Tự động xổ: enable auto-call; speed slider (1–10 seconds)
-  - Âm thanh: voice toggles for master + player + Vietnamese voice picker
-    (every `vi-*` edge-tts voice; default Hoài Mỹ)
-  - Màu ô trống: color picker + 10 Excel preset swatches
-  Persisted to `loto_settings`.
+  a master board (called numbers become amber tokens with a blue ring, the most
+  recent one has a red ring, the rest stay plain), and may also play their own
+  card.
+- **Settings**: a gear button in the header opens a sheet (a dialog on larger
+  screens) with, in this order:
+  - Chế độ hiển thị: Người chơi / Quản trò / Cả hai
+  - Tự động xổ: auto-call and its speed, 1–10 seconds (not in player mode)
+  - Âm thanh: voice switches for host and player, and the voice
+  - Cỡ chữ bảng: board number size, four steps
+  - Giao diện: auto / light / dark; auto follows the OS
+  - Màu ô trống: 10 Excel preset swatches or a custom colour
+
+  "Đặt lại" asks before it restores the defaults. Persisted to `loto_settings`.
 
 ### Out of scope
 - 3×9 / 15-number Bingo 90 / Tombola tickets (European format).
@@ -56,15 +58,23 @@ That format is intentionally out of scope.
 - **Players**: Generate a randomized 9×9 card. The generator guarantees 5 per
   row and 5 per column (constraint-aware picker, not loose weighted random).
   Numbers within each column ascend top-to-bottom. Click cells to mark them.
-- **Host**: Draws numbers randomly from a shuffled 1–90 deck, shows the
-  current number, and tracks all called numbers on an **11×9 master board
+- **Host**: Draws numbers randomly from a shuffled 1–90 deck, by hand or on a
+  timer, shows the current number, and tracks all called numbers on an **11×9 master board
   aligned by ones-digit** (col 0 = 1–9, col 8 = 80–90; 1 / 11 / 21 / … / 81
   share row 1, etc.). Each called cell shows its 1-based **draw order** as a
-  small superscript so the host can quickly verify a "Kinh!" claim by reading
+  small number in its corner so the host can quickly verify a "Kinh!" claim by reading
   the order across the winning row.
-- **Bingo**: When a row is complete, a celebration popup shows "Kinh!" with
-  confetti. Player keeps playing afterward — no game-end gate.
+- **Bingo**: When a row is complete, a popup shows "Kinh!" and the row's five
+  numbers to read out to the host. In "Cả hai" mode it also says whether all
+  five were called, and auto-call stops. The player keeps playing afterward —
+  no game-end gate. Undoing a mark makes the row eligible again.
 - **Waiting**: "Chờ N" toast when a row is one number away.
+- **Rounds**: In "Cả hai" mode the card follows the host's round: a new round
+  clears its marks, also when it was started while the card was hidden.
+- **End of round**: After the 90th number the host sees "Hết số! Đã xổ đủ 90
+  số" and "Ván mới" becomes the main button.
+- **Confirmations**: asked only when something would be lost: marks on the
+  card, numbers already drawn, all settings.
 
 ## Tech Stack
 
@@ -78,11 +88,9 @@ That format is intentionally out of scope.
 
 ## Architecture Overview
 
-Single page (`/`):
-- Always renders the player card (generate, mark, bingo popup, "Chờ N" toasts).
-- When `settings.masterMode === true`, mounts MasterPanel below the player card — host controls, draw history, and the host's own player card.
-
-State is entirely client-side. Each card / panel instance uses a unique localStorage prefix (`"loto"` for the player card, `"loto_master"` for host draw state, `"loto_master_card"` for the host's own card).
+One page. `settings.mode` decides whether it shows the player card, the host
+panel, or both. State is entirely client-side. See
+[system-architecture.md](system-architecture.md).
 
 ## Deployment
 
@@ -92,56 +100,53 @@ State is entirely client-side. Each card / panel instance uses a unique localSto
 
 ## Key Acceptance Criteria
 
+### Player card
+
 - [x] Player card is 9×9 with **exactly 5 per row and 5 per column**.
 - [x] Numbers within each column are **ascending top-to-bottom**.
-- [x] Player can click cells to toggle crossed state.
-- [x] Player can clear all marks on the current card without regenerating it (confirm prompt when marks exist).
 - [x] No row has 3 consecutive filled columns (soft constraint, rejection-sampled).
-- [x] Master speaks the called number aloud in Vietnamese (bundled MP3, no runtime TTS API).
-- [x] Player hears "Chờ N" when a row is one away and "Kinh" on bingo.
-- [x] Voice picker in settings — switch among every Vietnamese edge-tts voice.
-- [x] Player numbers comfortably readable on a 360 px viewport.
+- [x] Player card rendered as 3 stacked mini-cards with separator labels in a closed frame.
+- [x] The whole card fits a 390×844 phone in player mode without scrolling.
+- [x] Player numbers comfortably readable on a 360 px viewport; no overflow at 320 px.
+- [x] Player can click cells to toggle crossed state.
+- [x] Player can clear all marks without regenerating the card (confirm prompt when marks exist).
 - [x] Cell tap on mobile gives haptic + active-press + animated cross-out feedback.
-- [x] Master "Số vừa xổ" hero is the page focal point and auto-scrolls into view on each draw.
-- [x] Cold first paint shows a faded preview card + welcome line, not a gray placeholder.
-- [x] Bingo celebration tiers: 3rd+ row triggers a CSS confetti rain on top of the popup.
-- [x] Bingo popup triggers when row is complete, shows row number and "Kinh!" message.
+- [x] "Chờ N" toast when a row is one number away; it never covers the card or blocks a tap.
+- [x] Popup when a row is complete, with the row number, "Kinh!" and its five numbers.
+- [x] A row that is undone and completed again raises "Kinh!" again.
+- [x] A further Kinh, or one while another row waits, adds a CSS confetti rain.
 - [x] Player may keep marking after a Kinh — no game-end lock.
-- [x] Toast notifications show "Chờ X" before bingo (one number remaining).
+
+### Host
+
 - [x] Host can draw numbers and see them on the **11×9 last-digit-aligned master board**.
 - [x] Master board shows **draw order** on each called cell for Kinh verification.
-- [x] Host has their own player card (isolated by localStorage prefix).
-- [x] Offline persistence via localStorage (grid and crossed state).
-- [x] Dark mode support (Tailwind dark classes).
-- [x] Mobile-responsive (base + sm breakpoints).
+- [x] Draw button, latest number and board are usable together: the button stays on screen and the board does not move between draws.
+- [x] "Số vừa xổ" hero is the focal point. In "Quản trò" mode a draw scrolls it into view when it is off screen; in "Cả hai" mode a draw never scrolls the page.
+- [x] A double tap on "Xổ số" draws one number.
+- [x] Auto-call timer (1–10s) with start/stop button; pauses while Settings is open, stops when the host's own card completes a row.
+- [x] Side-by-side layout on laptops, TVs and phones held sideways.
+- [x] The end of the round is announced.
+
+### Voice
+
+- [x] The called number is spoken in Vietnamese (bundled MP3, no runtime TTS API).
+- [x] "Chờ" when a row is one away and "Kinh" on bingo, always after the number that caused it.
+- [x] Voice picker in settings — every Vietnamese edge-tts voice.
+
+### App
+
+- [x] Settings sheet with 6 sections; applies to both boards; persisted; reset asks first.
+- [x] Theme switcher (auto / light / dark); the browser bar follows it.
+- [x] First screen shows a sample card and a way to the host mode.
+- [x] Offline after the first load, with the chosen voice.
+- [x] Card, marks, round and settings survive a reload.
 - [x] HMR works on code-server via proxy.
-- [x] Player card rendered as 3 stacked Tân Tân mini-cards with separator labels.
-- [x] Settings modal with 4 fieldsets (theme, master mode, auto-call, color); applies to both grids; persisted.
-- [x] Theme switcher (auto / light / dark) with explicit dark class selector on `<html>`.
-- [x] Master mode toggle to show MasterPanel on player page.
-- [x] Auto-call timer (1–10s speed) with start/stop button.
-- [x] Mobile-responsive layout (aspect-square sm:aspect-[3/5] cells, text scaling).
-- [x] MasterPanel extracted; mounted conditionally on `/` when master mode is on.
-- [x] PageFooter with tagline + link.
 
 ## Visual Language
 
-- **Wordmark gradient**: rose → amber → rose, italic + drop-shadow — vintage carnival marquee feel.
-- **Player accent**: indigo → purple (primary brand, positive action).
-- **Host accent**: orange (subordinate to wordmark; not gradient).
-- **Completed rows**: sky blue (success indicator).
-- **Waiting toast**: amber (attention, ephemeral).
-- **Emojis**: 🎉 ✨ 🎊 🥳 ❤️ (celebration, joy). Confetti rain on 3rd+ bingo per card.
-- **Haptic**: 10 ms vibration on cell tap (mobile only, where supported).
+Flat fair-stall look: solid colours, rose for the player, amber for the host,
+sky for draws, a printed card frame, wooden number tokens, a string of
+pennants. See [design-guidelines.md](design-guidelines.md).
 
-## Future Considerations (Not Committed)
-
-- Undo last crossed cell
-- Sound effects on bingo
-- Theme switcher
-- PWA install
-- Multiplayer sync (real-time via WebSocket)
-- i18n beyond Vietnamese
-
-Last reviewed: 2026-05-09 (scope locked: Lô tô hội chợ Tân Tân + theme/master/auto-call)
-Last synced: 2026-05-09 (deploy target switched to GitHub Pages)
+Ideas for later are in [development-roadmap.md](development-roadmap.md).

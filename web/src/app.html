@@ -9,12 +9,18 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="format-detection" content="telephone=no" />
+    <!-- One tag without `media`: the app has its own theme setting, so the
+         script below and applyTheme() in settings-store keep it in step. -->
+    <meta name="theme-color" content="#1565c0" />
+    <!-- Never write a SvelteKit placeholder (percent-sveltekit-dot-…) in a
+         comment here: only its first occurrence is replaced, so the head
+         tags would land inside the comment. -->
     <!-- Blocking pre-paint theme script. `loadSettings()` in +layout.svelte
-         (client-only, runs in onMount) is the authoritative pass and keeps
+         (client-only, runs once the scripts have loaded) is the authoritative pass and keeps
          its own validation; this duplicate, defensively-guarded read only
          has to get the FIRST paint right so dark-mode users don't see a
          full-page light flash before hydration. Runs before app.css's
-         <link> (injected by %sveltekit.head% further down) so `.dark`/the
+         <link> (which SvelteKit injects further down) so `.dark`/the
          custom property are already set by the time styles apply. -->
     <script>
       (function () {
@@ -28,7 +34,12 @@
             (theme !== "light" &&
               window.matchMedia &&
               window.matchMedia("(prefers-color-scheme: dark)").matches);
-          if (dark) document.documentElement.classList.add("dark");
+          if (dark) {
+            document.documentElement.classList.add("dark");
+            document
+              .querySelector('meta[name="theme-color"]')
+              .setAttribute("content", "#050813");
+          }
           var color =
             parsed &&
             typeof parsed.emptyCellColor === "string" &&
@@ -56,8 +67,6 @@
     <link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="%sveltekit.assets%/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="%sveltekit.assets%/icons/icon-192.png" />
-    <meta name="theme-color" content="#1565c0" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0a0f1f" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Lô tô" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -78,9 +87,48 @@
       content="Ứng dụng Lô tô (Bingo 90) cho hội chợ TN1 — gọi số tiếng Việt, chơi offline."
     />
     <meta name="twitter:image" content="https://tiennm99.github.io/loto/icons/icon-512.png" />
+    <!-- Splash: the page title, shown while the scripts load and removed by
+         +layout.svelte. Its offset, size and breakpoints repeat those of the
+         header in +page.svelte, so the title does not move at the handover.
+         With no `top` it starts at body's content edge, below the inset. -->
+    <style>
+      #splash {
+        position: absolute;
+        left: 0;
+        right: 0;
+        margin: 1.75rem 0 0;
+        text-align: center;
+        font-size: 3rem;
+        line-height: 1;
+        font-weight: 800;
+        font-style: italic;
+        letter-spacing: -0.025em;
+        color: #e11d48;
+      }
+      .dark #splash {
+        color: #fb7185;
+      }
+      @media (min-width: 40rem) {
+        #splash {
+          margin-top: 2.75rem;
+        }
+      }
+      @media (min-width: 40rem) and (min-height: 31.26rem) {
+        #splash {
+          font-size: 4.5rem;
+        }
+      }
+      @media (min-width: 64rem),
+        (min-width: 40rem) and (max-height: 31.25rem) and (orientation: landscape) {
+        #splash {
+          margin-top: 2.5rem;
+        }
+      }
+    </style>
     %sveltekit.head%
   </head>
   <body class="min-h-full flex flex-col">
+    <p id="splash" aria-hidden="true">Lô tô</p>
     <div style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

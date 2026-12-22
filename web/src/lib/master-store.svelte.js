@@ -20,6 +20,11 @@ export const masterState = $state({
   /** @type {number[]} */
   remaining: [],
   /**
+   * Identifies the round, so a player card can tell whether its marks belong
+   * to it. 0 = unknown (no round yet, or saved without an id).
+   */
+  roundId: 0,
+  /**
    * True once `loadMaster()` has run at least once in this tab's current
    * active session. Consumers should gate `saveMaster()` on this so a
    * component that mounts (or remounts after reclaiming a frozen tab)
@@ -44,6 +49,12 @@ function isValidNumberArray(v) {
     Array.isArray(v) &&
     v.every((n) => Number.isInteger(n) && n >= 1 && n <= 90)
   );
+}
+
+/** A bad id must not cost the user a valid round, so it only becomes 0.
+ *  @param {unknown} v */
+function validRoundId(v) {
+  return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0;
 }
 
 /**
@@ -79,6 +90,7 @@ export function loadMaster() {
     }
     masterState.called = parsed.called;
     masterState.remaining = parsed.remaining;
+    masterState.roundId = validRoundId(parsed.roundId);
   } catch {
     /* private mode / corrupt JSON — leave defaults */
   } finally {
@@ -93,6 +105,7 @@ export function saveMaster() {
       JSON.stringify({
         called: masterState.called,
         remaining: masterState.remaining,
+        roundId: masterState.roundId,
       }),
     );
   } catch {
@@ -104,6 +117,7 @@ export function saveMaster() {
 export function startNewGame() {
   masterState.called = [];
   masterState.remaining = shuffled1to90();
+  masterState.roundId = Date.now();
 }
 
 /**

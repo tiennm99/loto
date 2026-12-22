@@ -1,196 +1,111 @@
 # System Architecture
 
-## Page Flow
+A client-only SvelteKit app: one prerendered page, no backend, all state in
+`localStorage`.
+
+## Start-up
 
 ```
-Entry (+layout.svelte)
-  ├─ onMount: loadSettings() — restore all 9 settings keys from loto_settings,
-  │   apply CSS vars, toggle <html class="dark"> on theme/OS pref, setup auto-call effect
-  │
-  └─ / (single page)
-      ├─ [if settings.mode !== "master"]
-      │   ├─ Load loto_grid, loto_crossed from localStorage
-      │   ├─ Display 9×9 PlayerBoard (empty cells use --empty-cell-bg from settings)
-      │   ├─ Listen to call-bus for auto-tick when master draws
-      │   ├─ Generate new grid on button click
-      │   ├─ Mark/unmark cells on click
-      │   └─ Show bingo popup + "Chờ X" toasts
-      ├─ [if settings.mode !== "player"]
-      │   └─ Mount MasterPanel (controls + draw history, publishes to call-bus)
-      └─ PageFooter (tagline + miti99 link)
+app.html          pre-paint script: dark class, theme-color, empty-cell colour
+                  static "Lô tô" splash where the page title will be
++layout.svelte    script: loadSettings(), loadMaster()   (before first render)
+                  onMount: remove splash, register the service worker,
+                           watchActiveTab()
+                  effect: cacheVoice(settings.voice)
++page.svelte      Bunting, header with SettingsButton,
+                  PlayerBoard (unless mode = master),
+                  MasterPanel (unless mode = player), PageFooter
 ```
 
-## State Model
+`+layout.js` sets `ssr = false` and `prerender = true`, so storage is available
+when the layout's script runs and the first frame already has the saved mode.
 
-### Player Card (`storagePrefix="loto"`)
-```
-grid: number[][]          // 9×9 numbers (0 = empty)
-crossed: boolean[][]      // 9×9 marked state
-```
+## State
 
-Each row has exactly 5 non-zero numbers AND each column has exactly 5
-(constraint-aware picker — no slack). Numbers within a column are sorted
-ascending top-to-bottom (lô tô hội chợ Tân Tân convention).
+| Store | Persisted as | Content |
+|---|---|---|
+| `settings-store.svelte.js` | `loto_settings` | Theme, mode, auto-call, voice, empty-cell colour, board text size |
+| `master-store.svelte.js` | `loto_master` | `called`, `remaining` (together exactly 1–90), `roundId` |
+| `PlayerBoard.svelte` | `loto_grid`, `loto_crossed`, `loto_manualUnticks`, `loto_cardRound` | The card, its marks, called numbers the player unticked, the round the marks belong to |
+| `caller-signals.svelte.js` | — | `paused` and `stopRequests` for auto-call |
+| `active-tab.svelte.js` | — | Whether another tab took over |
+| `update-prompt.svelte.js` | — | Update banner |
 
-### Settings (`loto_settings`)
-```
-theme: "auto" | "light" | "dark"    // Display mode
-mode: "player" | "master" | "both"  // Panel visibility (replaces masterMode)
-autoCallEnabled: boolean            // Enable auto-call timer
-autoCallSpeed: number (1–10)        // Speed in seconds
-emptyCellColor: "#rrggbb"           // Hex color (default #7030A0 Excel Purple)
-voiceEnabledMaster: boolean         // Speak called numbers (master view)
-voiceEnabledPlayer: boolean         // Speak "Chờ"/"Kinh" (player events)
-voiceWaitingNumber: boolean         // Include number after "Chờ"
-voice: string                       // Voice ID from audio manifest
-```
+Every load is size-capped and validated; bad data falls back to defaults.
+Settings are validated key by key, a round only as a whole.
 
-### Host State (`storagePrefix="loto_master"`)
-```
-called: number[]          // [5, 23, 67, ...] — drawn in order
-remaining: number[]       // [1, 2, 3, ...] minus called — shuffled initially
-autoRunning: boolean      // Auto-call timer active
-```
+`roundId` is the time the round started, 0 when unknown. The card is not
+mounted in "Quản trò" mode and can miss a "Ván mới"; comparing `loto_cardRound`
+with `roundId` reveals that, and the marks are cleared before the replay.
 
-### Host's Card (`storagePrefix="loto_master_card"`)
-Same as player card; isolated by prefix to allow host to play.
-
-## localStorage Keys
-
-| Prefix | Grid Key | Crossed Key |
-|--------|----------|-------------|
-| `"loto"` | `loto_grid` | `loto_crossed` |
-| `"loto_master_card"` | `loto_master_card_grid` | `loto_master_card_crossed` |
-
-(Special) `loto_master` stores `{ called, remaining }` for the master state.
-
-All keys are JSON stringified. Corruption is silent (returns null).
-
-## basePath & Asset Resolution
-
-### Production (GitHub Pages, canonical)
-```
-npm run build:gh
-basePath="/loto"
-Output: build/index.html with /loto prefix
-Deploy: https://tiennm99.github.io/loto/
-Workflow: .github/workflows/ci.yml (build "gh" -> deploy-pages)
-```
-
-### Development (Local)
-```
-npm run dev
-basePath="" (empty)
-Dev server: http://localhost:5173
-```
-
-### Development (Code-Server)
-```
-npm run dev:codeserver
-.env.local: CODESERVER_HOST + CODESERVER_PORT
-basePath="/absproxy/{PORT}"
-Access: https://<proxy>/absproxy/{PORT}/
-```
-
-**Note**: Use `/absproxy/{port}` — `/proxy/{port}` strips the path prefix and breaks the SvelteKit base path.
-
-## Client-Only Architecture
-
-All pages are client-only (no SSR) because:
-- `ssr: false` in `+layout.js` disables server-side rendering
-- localStorage is unavailable on server
-- State initialization (grid, crossed) must run in browser
-
-Files that are client-only:
-- `src/routes/+page.svelte` (single page)
-- `src/lib/PlayerBoard.svelte` (player card component)
-- `src/lib/MasterPanel.svelte` (host panel, mounted when `settings.masterMode`)
-
-## Data Flow: Master Draw (mode: "both")
+## A draw
 
 ```
-1. Master taps "Xổ số" button in MasterPanel
-2. Draw logic removes number from remaining
-3. broadcastDraw(num) publishes to call-bus
-4. PlayerBoard's $effect listens to bus.lastDrawn
-5. Auto-marks cell in player's grid (if it exists)
-6. If row completes → bingo popup + auto "Kinh" voice
-7. MasterPanel displays hero token, appends to history
+MasterPanel.draw()
+  ├─ drawNext()              called / remaining change, saved by an effect
+  └─ playNumber(n)           if "Quản trò đọc số" is on
+PlayerBoard effects ("Cả hai" mode)
+  ├─ applyMasterCalls()      crosses every called number not handled yet
+  └─ detectRowEvents()       rows newly completed, undone, or one away
+       ├─ toast, Kinh dialog, status text
+       ├─ stopAutoCall()     when a row completes
+       └─ playBingo() or playWaiting()
 ```
 
-## Data Flow: Mark a Cell (Player)
+The panels never import each other. The card reads `masterState.called`
+directly and keeps an index of what it has handled, so it can replay the whole
+round after a reload, a new card or a mode change.
 
-```
-1. User clicks button in PlayerBoard
-2. handleCellClick(row, col) fires
-3. crossed = crossed.map(...) toggled state
-4. $effect listens to crossed → saveCrossedState()
-5. localStorage updated with new crossed state
-6. $derived updates rowCompleteness matrix
-7. If row complete → bingo popup; if waiting → "Chờ X" toast
-```
+Auto-call is an interval in `MasterPanel`. `callerSignals.paused` (set while
+Settings is open) suspends it and a full interval starts on resume;
+`stopAutoCall()` ends it until the host presses "Bắt đầu" again.
 
-## Data Flow: Initial Load
+## Voice
 
-```
-1. Component mounts
-2. $effect runs initial loadGrid(storagePrefix)
-3. If found, load crossed state (or initialize as all false)
-4. Pre-populate celebratedRows + notifiedWaitingRows sets
-5. Pass grid + crossed to UI render
-```
+`voice.js` plays bundled MP3s through one shared `<audio>` element, unlocked by
+the first tap because iOS allows later programmatic playback only on an element
+that was played inside a gesture.
 
-## Animations
+- A number replaces whatever is playing or queued.
+- "Kinh" and "Chờ" wait until the number has been spoken (clip length minus
+  0.75s of trailing silence). One event follows a number; "Kinh" beats "Chờ".
+- With no number playing, an event plays at once.
+- One token identifies the chain. Cancelling clears it, so a late callback from
+  a replaced clip does nothing.
+- At 1s per number the next draw can cut off a "Chờ". "Kinh" is always heard,
+  because a completed row stops auto-call.
 
-| Name | Duration | Use |
-|------|----------|-----|
-| fade-in | 0.2s | Modal background entry |
-| pop-in | 0.4s | Bingo popup scale + scale-back |
-| bounce-slow | 1.5s infinite | Emoji on bingo popup |
-| spin-slow | 3s infinite | ✨ on bingo popup |
-| spin-slow-reverse | 3s infinite reverse | 🎊 on bingo popup |
-| toast | 5s forwards | "Chờ X" notification fade in/build |
-| cell-crossed::after | instant | Red diagonal line in marked cells |
+## Overlays
 
-## Call Bus (Master ↔ Player Wiring)
+`focus-trap.js` keeps focus inside a dialog and locks page scroll.
+`overlay-history.js` pushes one history entry per open overlay, so the back
+gesture closes the topmost one. Settings renders into `document.body`, outside
+the page header it is opened from. `ConfirmDialog` handles Escape in the
+capture phase, so the dialog underneath stays open.
 
-In `mode: "both"`, MasterPanel and PlayerBoard communicate via `call-bus.svelte.js`:
+## Offline and updates
 
-```
-call-bus.svelte.js:
-├─ bus.lastDrawn = { num, at }     // Published by master draw
-├─ broadcastDraw(num)              // Called by MasterPanel on each draw
-└─ resetBus()                       // Called on new game
+vite-plugin-pwa generates `sw.js` (`generateSW`, wired into the SvelteKit build
+in `vite.config.js`; see the README for why). The manifest is the hand-written
+`static/manifest.webmanifest`.
 
-PlayerBoard:
-└─ $effect(() => { bus.lastDrawn })  // Listens for draw broadcast
-   └─ Auto-marks cell if number exists on board
-   └─ Triggers bingo popup if row completes
-```
+- **Precached on install**: the app shell, fonts, icons and the default voice's
+  92 clips. Navigations are answered with the precached page.
+- **Other voices**: `voice-cache.js` fetches all 92 clips, four at a time, when
+  the voice is picked and again on start for whatever is missing. It waits for
+  a controlling service worker, whose CacheFirst rule stores the clips in
+  `loto-audio`. A plain fetch is needed because `<audio>` sends Range requests
+  and their 206 answers cannot be stored; the rule answers those from the
+  stored clip. Clips do not expire.
+- **Updates**: a new version installs and waits. A banner offers "Tải lại"; the
+  page never reloads by itself, which would end a live auto-call.
 
-Each draw creates a new object (even repeat numbers) to ensure reactive re-fire.
+`npm run verify:pwa` checks the built service worker's wiring and base path,
+and that `index.html` has its placeholders filled and its stylesheet linked.
 
-## Offline Capability & PWA
+## Base path
 
-**Static Storage**: All game state in localStorage. No API calls. Fully functional offline.
-
-**Service Worker**: vite-plugin-pwa generates `/sw.js` (wired into the SvelteKit build in `vite.config.js`) with:
-- App shell precache (~353 KB): HTML, CSS, JS bundles for instant load
-- Audio runtime caching: Voice clips cached on-demand (CacheFirst strategy)
-- Navigation: NetworkFirst (try network, fallback to cache)
-- Auto-update: Detects new versions, shows reload toast, skipWaiting on user action
-
-**Manifest**: `/manifest.webmanifest` enables install prompt on Android/iOS:
-- Display: `standalone` (fullscreen app-like mode, no browser chrome)
-- Theme colors: Indigo primary, white background
-- Icons: 192px + 512px PNG (auto-generated)
-- Start URL: `/` with basePath awareness
-
-**Installation Flow**:
-1. App loads, registers SW (production only, not dev)
-2. Browser detects manifest → shows install prompt (native, no custom banner)
-3. User installs → app appears on home screen, launches in standalone mode
-4. Updates: SW checks for new version; if found, toast appears; user can reload
-
-Last reviewed: 2026-05-09
-Last synced: 2026-05-09 (Cloudflare Pages removed; GitHub Pages is the sole production target)
+`base-path.js` resolves the base for each build: `""` by default, `/loto` for
+GitHub Pages, `/absproxy/{port}` for code-server. Static files go through
+`asset()` from `$app/paths`. Details are in
+[deployment-guide.md](deployment-guide.md).

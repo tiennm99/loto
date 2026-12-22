@@ -1,5 +1,7 @@
 <script>
   import { VOICES } from "#lib/audio-manifest.js";
+  import { setCallerPaused } from "#lib/caller-signals.svelte.js";
+  import ConfirmDialog from "#lib/ConfirmDialog.svelte";
   import { focusTrap } from "#lib/focus-trap.js";
   import { pushOverlay } from "#lib/overlay-history.js";
   import {
@@ -11,6 +13,17 @@
   import { clearAudioCache } from "#lib/voice.js";
 
   let open = $state(false);
+  let confirmingReset = $state(false);
+
+  /**
+   * Move the overlay host out of the page header, so the header's centred
+   * text and stacking order never reach the dialogs.
+   * @param {HTMLElement} node
+   */
+  function toBody(node) {
+    document.body.append(node);
+    return { destroy: () => node.remove() };
+  }
 
   // Office "Standard Colors" palette (10 swatches). Default is Purple — index 9.
   const PRESETS = /** @type {const} */ ([
@@ -51,6 +64,17 @@
     master: "Chỉ bảng quản trò (xổ số, theo dõi)",
     both: "Cả hai bảng — quản trò tự đánh dấu cho người chơi",
   });
+
+  // Every pick-one button. The 2px border is always there, so selecting
+  // never shifts the layout.
+  const CHOICE =
+    "min-h-11 rounded-xl border-2 px-2 py-2 text-sm leading-tight font-bold transition-colors";
+  const CHOICE_ON =
+    "border-rose-600 dark:border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300";
+  const CHOICE_OFF =
+    "border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500";
+  const LEGEND = "mb-2 text-base font-bold text-slate-800 dark:text-slate-100";
+  const HINT = "mt-2 text-sm text-slate-600 dark:text-slate-300";
 
   /** @param {string} hex */
   function pickColor(hex) {
@@ -120,6 +144,12 @@
     saveSettings();
   }
 
+  function confirmReset() {
+    confirmingReset = false;
+    clearAudioCache();
+    resetSettings();
+  }
+
   function close() {
     open = false;
   }
@@ -128,9 +158,11 @@
   // staying inside the modal — the dialog div may not receive keydown
   // when the trigger button still holds focus on initial open. The history
   // sentinel makes the Android back gesture close the sheet rather than
-  // leave the app.
+  // leave the app. The reset confirmation handles its own Escape first.
   $effect(() => {
     if (!open) return;
+    // Auto-call must not draw numbers nobody can see behind the sheet.
+    setCallerPaused(true);
     const dispose = pushOverlay(close);
     /** @param {KeyboardEvent} e */
     const onKey = (e) => {
@@ -141,6 +173,7 @@
       window.removeEventListener("keydown", onKey);
       // No-op when back already popped the sentinel; pops it otherwise.
       dispose();
+      setCallerPaused(false);
     };
   });
 </script>
@@ -150,20 +183,20 @@
   aria-label="Cài đặt"
   title="Cài đặt"
   onclick={() => (open = true)}
-  class="inline-flex items-center justify-center w-9 h-9 rounded-full
-         text-slate-500 dark:text-slate-400
-         hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors
-         focus:outline-none focus:ring-2 focus:ring-rose-400"
+  class="inline-flex items-center justify-center w-11 h-11 rounded-full
+         border border-slate-300 dark:border-slate-600
+         bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200
+         hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
 >
   <svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    stroke-width="2"
+    stroke-width="1.8"
     stroke-linecap="round"
     stroke-linejoin="round"
-    class="w-5 h-5"
+    class="w-6 h-6"
     aria-hidden="true"
   >
     <circle cx="12" cy="12" r="3"></circle>
@@ -173,318 +206,225 @@
   </svg>
 </button>
 
-{#if open}
-  <div
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="settings-title"
-    use:focusTrap
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in"
+{#snippet switchRow(
+  /** @type {string} */ label,
+  /** @type {boolean} */ isOn,
+  /** @type {() => void} */ onToggle,
+)}
+  <!-- The whole row is the switch, so tapping the label also toggles. -->
+  <button
+    type="button"
+    role="switch"
+    aria-checked={isOn}
+    onclick={onToggle}
+    class="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border-2
+           border-slate-200 dark:border-slate-600 px-3 py-2 text-left
+           hover:border-slate-300 dark:hover:border-slate-500 transition-colors"
   >
-    <!-- Backdrop: click-to-close, hidden from a11y tree. Window-level
-         Escape handler in $effect covers keyboard close. -->
-    <div
+    <span class="text-base text-slate-700 dark:text-slate-200">{label}</span>
+    <span
       aria-hidden="true"
-      onclick={close}
-      class="absolute inset-0"
-    ></div>
-    <div
-      class="relative mx-4 max-w-sm sm:max-w-md w-full max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-800 shadow-2xl animate-pop-in"
+      class="relative inline-block h-7 w-12 flex-none rounded-full transition-colors
+             {isOn ? 'bg-sky-600' : 'bg-slate-300 dark:bg-slate-600'}"
     >
-      <!-- Sticky title — pinned so the modal stays anchored on small
-           viewports (iPhone SE: 375x667) where the body would otherwise
-           push the heading off-screen. -->
-      <div class="sticky top-0 z-10 bg-white dark:bg-slate-800 px-6 pt-6 pb-3 rounded-t-3xl">
+      <span
+        class="absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white transition-transform
+               {isOn ? 'translate-x-5' : 'translate-x-0'}"
+      ></span>
+    </span>
+  </button>
+{/snippet}
+
+<div use:toBody class="contents text-left">
+  {#if open}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-title"
+      use:focusTrap
+      class="fixed inset-0 z-50 flex items-end justify-center bg-black/60
+             focus:outline-none animate-fade-in sm:items-center sm:px-4"
+    >
+      <!-- Backdrop: click-to-close, hidden from a11y tree. Window-level
+           Escape handler in $effect covers keyboard close. -->
+      <div aria-hidden="true" onclick={close} class="absolute inset-0"></div>
+      <!-- Phones: a sheet docked to the bottom edge, within thumb reach.
+           From `sm` up: a centred dialog. Only the middle part scrolls, so
+           the title and "Xong" are always visible. -->
+      <div
+        class="panel relative flex max-h-[88dvh] w-full flex-col rounded-t-3xl
+               bg-white dark:bg-slate-800 shadow-2xl sm:max-w-md sm:rounded-3xl"
+      >
         <h2
           id="settings-title"
-          class="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-1"
+          class="flex-none px-5 pt-5 pb-3 text-2xl font-bold sm:px-6
+                 text-slate-800 dark:text-slate-100"
         >
           Cài đặt
         </h2>
-        <p class="text-sm text-slate-500 dark:text-slate-400">
-          Tuỳ chỉnh giao diện bảng lô tô
-        </p>
-      </div>
 
-      <div class="px-6 pt-2">
-
-      <!-- Theme -->
-      <fieldset class="mb-5">
-        <legend
-          class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2"
-        >
-          Giao diện
-        </legend>
-        <div class="grid grid-cols-3 gap-2">
-          {#each THEMES as [v, label] (v)}
-            {@const selected = settings.theme === v}
-            <button
-              type="button"
-              aria-pressed={selected}
-              onclick={() => pickTheme(v)}
-              class="px-3 py-2 rounded-lg border-2 text-sm font-medium transition-all
-                     {selected
-                       ? 'border-rose-600 dark:border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                       : 'border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500'}"
-            >
-              {label}
-            </button>
-          {/each}
-        </div>
-      </fieldset>
-
-      <!-- Board number size. The Android wrapper pins the WebView's textZoom
-           so the system font setting can't clip the fixed 9-column grid;
-           this is the in-app replacement for that control. -->
-      <fieldset class="mb-5">
-        <legend
-          class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2"
-        >
-          Cỡ chữ bảng
-        </legend>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mb-2">
-          Cỡ số trên bảng người chơi và bảng quản trò
-        </p>
-        <div class="grid grid-cols-4 gap-2">
-          {#each BOARD_TEXT_SCALES as scale, i (scale)}
-            {@const selected = settings.boardTextScale === scale}
-            <button
-              type="button"
-              aria-pressed={selected}
-              onclick={() => pickBoardTextScale(scale)}
-              class="px-2 py-2 rounded-lg border-2 text-sm font-medium transition-all
-                     {selected
-                       ? 'border-rose-600 dark:border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                       : 'border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500'}"
-            >
-              {BOARD_TEXT_SCALE_LABELS[i]}
-            </button>
-          {/each}
-        </div>
-      </fieldset>
-
-      {#snippet switchRow(
-        /** @type {string} */ label,
-        /** @type {boolean} */ isOn,
-        /** @type {() => void} */ onToggle,
-      )}
-        <!-- Whole row is the switch — role/tabindex/click here, not on the
-             inner pill, so tapping the label text also toggles. -->
         <div
-          role="switch"
-          tabindex="0"
-          aria-checked={isOn}
-          onclick={onToggle}
-          onkeydown={(/** @type {KeyboardEvent} */ e) => {
-            if (e.key === " " || e.key === "Enter") {
-              e.preventDefault();
-              onToggle();
-            }
-          }}
-          class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg
-                 border-2 border-slate-200 dark:border-slate-600 cursor-pointer
-                 hover:border-slate-300 dark:hover:border-slate-500 transition-colors
-                 focus:outline-none focus:ring-2 focus:ring-rose-400"
+          class="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain
+                 px-5 pt-1 pb-6 sm:px-6"
         >
-          <span class="text-sm text-slate-700 dark:text-slate-200">{label}</span>
-          <span
-            aria-hidden="true"
-            class="relative inline-block w-10 h-6 rounded-full transition-colors flex-none
-                   {isOn ? 'bg-sky-600' : 'bg-slate-300 dark:bg-slate-600'}"
-          >
-            <span
-              class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform
-                     {isOn ? 'translate-x-4' : 'translate-x-0'}"
-            ></span>
-          </span>
-        </div>
-      {/snippet}
+          <fieldset>
+            <legend class={LEGEND}>Chế độ hiển thị</legend>
+            <div class="grid grid-cols-3 gap-2">
+              {#each MODES as [v, label] (v)}
+                {@const selected = settings.mode === v}
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onclick={() => pickMode(v)}
+                  class="flex flex-col items-center justify-center gap-1.5 {CHOICE}
+                         {selected ? CHOICE_ON : CHOICE_OFF}"
+                >
+                  <span class="flex h-6 items-center">
+                    {#if v === "player"}
+                      <svg viewBox="0 0 24 16" class="w-7 h-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <rect x="1" y="1" width="22" height="14" rx="1.5" />
+                        <path d="M1 6h22M1 11h22M8 1v14M16 1v14" />
+                      </svg>
+                    {:else if v === "master"}
+                      <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 11l14-6v14L3 13z" />
+                        <path d="M3 11v2" />
+                        <path d="M19 8a4 4 0 0 1 0 8" />
+                      </svg>
+                    {:else}
+                      <!-- "Both": mini grid (player) + mini megaphone (master)
+                           side-by-side, so the glyph reads as the two roles
+                           combined rather than two stacked windows. -->
+                      <svg viewBox="0 0 28 16" class="w-7 h-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <rect x="1" y="2" width="11" height="12" rx="1" />
+                        <path d="M1 6h11M1 10h11M5 2v12M9 2v12" />
+                        <path d="M16 6l9-3v10l-9-3z" stroke-linejoin="round" />
+                        <path d="M16 6v4" />
+                      </svg>
+                    {/if}
+                  </span>
+                  <span>{label}</span>
+                </button>
+              {/each}
+            </div>
+            <p class={HINT}>{MODE_HINTS[settings.mode]}</p>
+          </fieldset>
 
-      <!-- Display mode: player / master / both -->
-      <fieldset class="mb-5">
-        <legend
-          class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2"
-        >
-          Chế độ hiển thị
-        </legend>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mb-2">
-          Chọn vai trò để chỉ hiện phần liên quan
-        </p>
-        <div class="grid grid-cols-3 gap-2">
-          {#each MODES as [v, label] (v)}
-            {@const selected = settings.mode === v}
-            <button
-              type="button"
-              aria-pressed={selected}
-              onclick={() => pickMode(v)}
-              class="flex flex-col items-center gap-1 px-2 py-2 rounded-lg border-2 text-sm font-medium transition-all
-                     {selected
-                       ? 'border-rose-600 dark:border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                       : 'border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500'}"
-            >
-              {#if v === "player"}
-                <svg viewBox="0 0 24 16" class="w-7 h-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                  <rect x="1" y="1" width="22" height="14" rx="1.5" />
-                  <path d="M1 6h22M1 11h22M8 1v14M16 1v14" />
-                </svg>
-              {:else if v === "master"}
-                <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 11l14-6v14L3 13z" />
-                  <path d="M3 11v2" />
-                  <path d="M19 8a4 4 0 0 1 0 8" />
-                </svg>
-              {:else}
-                <!-- "Both": mini grid (player) + mini megaphone (master)
-                     side-by-side, so the glyph reads as the two roles
-                     combined rather than two stacked windows. -->
-                <svg viewBox="0 0 28 16" class="w-7 h-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                  <rect x="1" y="2" width="11" height="12" rx="1" />
-                  <path d="M1 6h11M1 10h11M5 2v12M9 2v12" />
-                  <path d="M16 6l9-3v10l-9-3z" stroke-linejoin="round" />
-                  <path d="M16 6v4" />
-                </svg>
+          <!-- Only relevant when the master panel is visible. -->
+          {#if settings.mode !== "player"}
+            <fieldset>
+              <legend class={LEGEND}>Tự động xổ</legend>
+              {@render switchRow("Tự xổ số", settings.autoCallEnabled, toggleAuto)}
+              {#if settings.autoCallEnabled}
+                <label class="mt-3 block">
+                  <span class="text-base text-slate-700 dark:text-slate-200">
+                    Tốc độ: <strong class="tabular-nums"
+                      >{settings.autoCallSpeed}</strong
+                    > giây/số
+                  </span>
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    step="1"
+                    value={settings.autoCallSpeed}
+                    oninput={onSpeedInput}
+                    aria-label="Tốc độ tự động xổ"
+                    aria-valuetext="{settings.autoCallSpeed} giây mỗi số"
+                    class="-mb-3 h-11 w-full accent-rose-600 dark:accent-rose-400"
+                  />
+                </label>
               {/if}
-              <span>{label}</span>
-            </button>
-          {/each}
-        </div>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-2 italic">
-          {MODE_HINTS[settings.mode]}
-        </p>
-      </fieldset>
-
-      <!-- Auto-call (only relevant when master panel is visible) -->
-      {#if settings.mode !== "player"}
-      <fieldset class="mb-5">
-        <legend
-          class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2"
-        >
-          Tự động xổ
-        </legend>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mb-2">
-          Tự xổ số liên tiếp khi đang ở chế độ quản trò
-        </p>
-        <div class="mb-3">
-          {@render switchRow("Tự xổ số", settings.autoCallEnabled, toggleAuto)}
-        </div>
-        {#if settings.autoCallEnabled}
-          <label class="block mt-2 pl-3 border-l-2 border-slate-200 dark:border-slate-600">
-            <span class="text-sm text-slate-700 dark:text-slate-200">
-              Tốc độ: <strong class="tabular-nums"
-                >{settings.autoCallSpeed}</strong
-              > giây/số
-            </span>
-            <input
-              type="range"
-              min="1"
-              max="10"
-              step="1"
-              value={settings.autoCallSpeed}
-              oninput={onSpeedInput}
-              aria-label="Tốc độ tự động xổ"
-              aria-valuetext="{settings.autoCallSpeed} giây mỗi số"
-              class="w-full mt-1 accent-rose-600"
-            />
-          </label>
-        {/if}
-      </fieldset>
-      {/if}
-
-      <!-- Voice / sound -->
-      <fieldset class="mb-5">
-        <legend
-          class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2"
-        >
-          Âm thanh
-        </legend>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mb-2">
-          Đọc số bằng tiếng Việt
-        </p>
-
-        {#if settings.mode !== "player"}
-          <div class="mb-2">
-            {@render switchRow("Quản trò đọc số", settings.voiceEnabledMaster, toggleVoiceMaster)}
-            {#if settings.mode === "both"}
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 px-1">
-                Đọc số đã xổ + báo Chờ/Kinh.
-              </p>
-            {:else}
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 px-1">
-                Đọc số đã xổ.
-              </p>
-            {/if}
-          </div>
-        {/if}
-
-        {#if settings.mode !== "master"}
-          {@render switchRow("Báo Chờ / Kinh", settings.voiceEnabledPlayer, toggleVoicePlayer)}
-
-          {#if settings.voiceEnabledPlayer && settings.mode !== "both"}
-            <div class="mt-2 pl-3 border-l-2 border-slate-200 dark:border-slate-600">
-              {@render switchRow("Đọc thêm số đang chờ", settings.voiceWaitingNumber, toggleVoiceWaitingNumber)}
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 px-1">
-                Tắt: chỉ nói "Chờ". Bật: nói "Chờ {`{số}`}".
-              </p>
-            </div>
+            </fieldset>
           {/if}
-        {/if}
 
-        {#if VOICES.length > 1}
-          <p class="text-sm font-medium text-slate-600 dark:text-slate-300 mt-3 mb-1.5">
-            Giọng đọc
-          </p>
-          <div class="grid grid-cols-2 gap-2">
-            {#each VOICES as v (v.id)}
-              {@const selected = settings.voice === v.id}
-              <button
-                type="button"
-                aria-pressed={selected}
-                onclick={() => pickVoice(v.id)}
-                class="px-3 py-2 rounded-lg border-2 text-sm transition-all
-                       {selected
-                         ? 'border-rose-600 dark:border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                         : 'border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500'}"
-              >
-                {v.label}
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </fieldset>
+          <fieldset>
+            <legend class={LEGEND}>Âm thanh</legend>
+            <div class="space-y-2">
+              {#if settings.mode !== "player"}
+                {@render switchRow("Quản trò đọc số", settings.voiceEnabledMaster, toggleVoiceMaster)}
+                {#if settings.mode === "both"}
+                  <p class="{HINT} mb-3">Đọc số đã xổ + báo Chờ/Kinh.</p>
+                {/if}
+              {/if}
 
-      <!-- Empty cell color -->
-      <fieldset class="mb-5">
-        <legend
-          class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2"
-        >
-          Màu ô trống
-        </legend>
-
-        <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">
-          <div>
-            <p class="text-xs uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
-              Tuỳ chỉnh
-            </p>
-            <div class="flex items-center gap-3">
-              <input
-                type="color"
-                aria-label="Chọn màu tuỳ ý"
-                value={settings.emptyCellColor}
-                oninput={onPickerInput}
-                class="w-12 h-10 rounded-lg border border-slate-300 dark:border-slate-600 cursor-pointer bg-transparent"
-              />
-              <code
-                class="text-sm font-mono text-slate-600 dark:text-slate-300 tabular-nums"
-              >
-                {settings.emptyCellColor}
-              </code>
+              {#if settings.mode !== "master"}
+                {@render switchRow("Báo Chờ / Kinh", settings.voiceEnabledPlayer, toggleVoicePlayer)}
+                {#if settings.voiceEnabledPlayer && settings.mode !== "both"}
+                  {@render switchRow("Đọc thêm số đang chờ", settings.voiceWaitingNumber, toggleVoiceWaitingNumber)}
+                  <p class={HINT}>
+                    Tắt: chỉ nói "Chờ". Bật: nói "Chờ {`{số}`}".
+                  </p>
+                {/if}
+              {/if}
             </div>
-          </div>
 
-          <div>
-            <p class="text-xs uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
-              Mẫu sẵn
-            </p>
+            {#if VOICES.length > 1}
+              <p
+                id="settings-voice"
+                class="mt-4 mb-2 text-base text-slate-700 dark:text-slate-200"
+              >
+                Giọng đọc
+              </p>
+              <div
+                role="group"
+                aria-labelledby="settings-voice"
+                class="grid grid-cols-2 gap-2"
+              >
+                {#each VOICES as v (v.id)}
+                  {@const selected = settings.voice === v.id}
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    onclick={() => pickVoice(v.id)}
+                    class="{CHOICE} {selected ? CHOICE_ON : CHOICE_OFF}"
+                  >
+                    {v.label}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </fieldset>
+
+          <!-- The fixed 9-column boards ignore the system font size, which
+               would clip them, so they have a size control of their own. -->
+          <fieldset>
+            <legend class={LEGEND}>Cỡ chữ bảng</legend>
+            <div class="grid grid-cols-4 gap-2">
+              {#each BOARD_TEXT_SCALES as scale, i (scale)}
+                {@const selected = settings.boardTextScale === scale}
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onclick={() => pickBoardTextScale(scale)}
+                  class="{CHOICE} {selected ? CHOICE_ON : CHOICE_OFF}"
+                >
+                  {BOARD_TEXT_SCALE_LABELS[i]}
+                </button>
+              {/each}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend class={LEGEND}>Giao diện</legend>
+            <div class="grid grid-cols-3 gap-2">
+              {#each THEMES as [v, label] (v)}
+                {@const selected = settings.theme === v}
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onclick={() => pickTheme(v)}
+                  class="{CHOICE} {selected ? CHOICE_ON : CHOICE_OFF}"
+                >
+                  {label}
+                </button>
+              {/each}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend class={LEGEND}>Màu ô trống</legend>
+            <p class="mb-2 text-sm text-slate-600 dark:text-slate-300">Mẫu sẵn</p>
             <div class="grid grid-cols-5 gap-2">
               {#each PRESETS as hex (hex)}
                 {@const selected =
@@ -495,43 +435,72 @@
                   aria-pressed={selected}
                   onclick={() => pickColor(hex)}
                   style:background-color={hex}
-                  class="aspect-square rounded-lg border-2 transition-all
+                  class="h-11 rounded-xl border border-slate-900/20 dark:border-white/30
                          {selected
-                           ? 'border-rose-600 dark:border-rose-400 ring-2 ring-rose-300 dark:ring-rose-600 scale-110'
-                           : 'border-slate-200 dark:border-slate-600 hover:scale-105'}"
+                           ? 'ring-3 ring-rose-600 dark:ring-rose-400 ring-offset-2 ring-offset-white dark:ring-offset-slate-800'
+                           : ''}"
                 ></button>
               {/each}
             </div>
-          </div>
+            <label class="mt-3 flex min-h-11 items-center gap-3">
+              <span class="text-sm text-slate-600 dark:text-slate-300">Tuỳ chỉnh</span>
+              <input
+                type="color"
+                aria-label="Chọn màu tuỳ ý"
+                value={settings.emptyCellColor}
+                oninput={onPickerInput}
+                class="h-11 w-14 cursor-pointer rounded-xl border border-slate-300 dark:border-slate-600 bg-transparent p-1"
+              />
+              <code class="font-mono text-sm uppercase text-slate-600 dark:text-slate-300">
+                {settings.emptyCellColor}
+              </code>
+            </label>
+          </fieldset>
         </div>
-      </fieldset>
 
-      </div>
-
-      <!-- Sticky action row: keep "Xong" reachable without scrolling
-           back when the body overflows (iPhone SE). Border-t separates
-           visually from content slipping behind. -->
-      <div class="sticky bottom-0 z-10 bg-white dark:bg-slate-800 px-6 py-4 border-t border-slate-200 dark:border-slate-700 flex justify-between gap-2 rounded-b-3xl">
-        <button
-          type="button"
-          onclick={() => resetSettings()}
-          class="px-4 py-2 rounded-full text-sm font-medium
-                 text-slate-600 dark:text-slate-300
-                 border border-slate-300 dark:border-slate-600
-                 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+        <div
+          class="flex flex-none gap-3 border-t border-slate-200 dark:border-slate-700 px-5 pt-3
+                 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-3"
         >
-          Đặt lại
-        </button>
-        <button
-          type="button"
-          onclick={close}
-          class="px-6 py-2 rounded-full text-sm font-semibold text-white
-                 bg-rose-600 hover:bg-rose-700
-                 active:scale-95 transition-all shadow-md"
-        >
-          Xong
-        </button>
+          <button
+            type="button"
+            onclick={() => (confirmingReset = true)}
+            class="btn btn-outline"
+          >
+            Đặt lại
+          </button>
+          <button type="button" onclick={close} class="btn btn-rose flex-1">
+            Xong
+          </button>
+        </div>
       </div>
     </div>
-  </div>
-{/if}
+
+    {#if confirmingReset}
+      <ConfirmDialog
+        title="Đặt lại tất cả cài đặt về mặc định?"
+        body="Chế độ sẽ trở về Người chơi."
+        confirmLabel="Đặt lại"
+        onconfirm={confirmReset}
+        oncancel={() => (confirmingReset = false)}
+      />
+    {/if}
+  {/if}
+</div>
+
+<style>
+  /* Slides up as a sheet, pops in as a dialog. The keyframes are global. */
+  .panel {
+    animation: sheet-up 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @media (min-width: 40rem) {
+    .panel {
+      animation: pop-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .panel {
+      animation: none;
+    }
+  }
+</style>

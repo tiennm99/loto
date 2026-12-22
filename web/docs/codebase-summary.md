@@ -1,106 +1,81 @@
 # Codebase Summary
 
-## File Organization
+Paths are relative to `web/`. How the parts work together is in
+[system-architecture.md](system-architecture.md).
 
-### Routing & Layout
+## Routes
+
 | File | Purpose |
-|------|---------|
-| `src/routes/+layout.svelte` | Root HTML layout. Sets Vietnamese lang, imports Geist font, applies global flex layout. |
-| `src/routes/+page.svelte` | Single page (`/`). Header + SettingsButton, renders player/master/both via `settings.mode`. Indigo→purple gradient branding. |
+|---|---|
+| `src/app.html` | HTML shell: metadata, pre-paint theme script, static splash |
+| `src/routes/+layout.js` | `ssr = false`, `prerender = true` |
+| `src/routes/+layout.svelte` | Loads the stores, registers the service worker, "running in another tab" screen, update banner |
+| `src/routes/+page.svelte` | The only page: bunting, header, the panels for `settings.mode`, footer |
 
-### Shared Components
+## Components (`src/lib/`)
+
 | File | Purpose |
-|------|---------|
-| `src/lib/PlayerBoard.svelte` | Reusable player card (9×9 grid rendered as 3 stacked 3×9 mini-cards: Tân Tân / An khang thịnh vượng / Tân Tân tốt nhất). Tall (3:4 on mobile; 3:5 on sm+) cells with condensed bold black numbers (`tan-tan-num` font stack w/ self-hosted Roboto Condensed), white number cells, purple empty cells (dark mode dims via `filter:brightness(0.85)`). Handles crossed state, animated cross-out (200 ms `cross-draw` keyframe), `active:scale-90` press, 10 ms haptic on tap. Two header actions: "Tạo bảng mới" / "Xoá đánh dấu". First-run state shows a faded preview card. Bingo popup tiers: row 1 = standard celebration; row 3+ = falling-emoji confetti rain via CSS `confetti-fall`. Toast "Chờ N" + audio. Accepts `storagePrefix` prop for multi-card isolation. |
-| `src/lib/SettingsButton.svelte` | Gear icon + modal (responsive `max-w-sm sm:max-w-md`). 6 fieldsets: Giao diện (theme pills), Chế độ (3-way mode picker w/ SVG glyphs: player/master/both), Chế độ quản trò (switch row), Tự động xổ (switch + speed slider), Âm thanh (two switches + voice picker), Màu ô trống (10 Excel swatches + custom input in bordered card w/ "Tuỳ chỉnh"/"Mẫu" sub-headers). Boolean toggles use a shared `switchRow` snippet (`role="switch"` + keyboard support). Reset-to-default button. Mounted on `/`. |
-| `src/lib/MasterEmptyState.svelte` | Empty board placeholder for first-run master (mirrors PlayerBoard's preview UX). Displays faded 11×9 grid with "Ấn để bắt đầu ván mới" hint. |
-| `src/lib/MasterPanel.svelte` | Host controls. New game / draw, large "Số vừa xổ" hero token (160 px mobile, 224 px sm+) with `aria-live="assertive"` + auto `scrollIntoView` on each new draw, "Thứ tự đã xổ" history list, 11×9 last-digit-aligned tracking grid (with circular tokens + draw-order overlay). Calls `drawNext()` / `startNewGame()` from `master-store`; player side reads the same store directly (no bus). "Xổ số" / "Bắt đầu / Dừng" button bound to auto-call. While auto-call runs, mounts `<AutoCountdown>` above the hero (driven by `tickCount` $state, bumped on draw and on every (re-)arm of the auto-call $effect). Mounted conditionally on `/` when `settings.mode !== "player"`; the wrapping section uses `transition:slide` for smooth toggle-in. |
-| `src/lib/AutoCountdown.svelte` | Visual countdown for auto-call. Props-driven (`running`, `duration`, `tickKey`) — parent owns the `setInterval`, this component just renders. SVG ring with `stroke-dashoffset` controlled by elapsed-time progress (rAF loop while running) plus centered seconds-remaining number. `prefers-reduced-motion` clamps `dashOffset = 0` (static full ring). `role="timer"` + `aria-live="off"` so screen readers don't announce every second. |
-| `src/lib/PageFooter.svelte` | Footer with tagline ("Made by miti99 with ❤️ SVG icon") + link. Mounted on `/`. |
+|---|---|
+| `PlayerBoard.svelte` | The 9×9 card in three 3×9 sections, marking, "Chờ" toast, following the host in "Cả hai" mode |
+| `PlayerEmptyState.svelte` | Before a card exists: two tilted sample cards, shortcut to host mode |
+| `KinhDialog.svelte` | Win dialog with the row's five numbers |
+| `MasterPanel.svelte` | Host panel: round control, auto-call, layout of the parts below |
+| `CallerBar.svelte` | The draw / start / stop button, docked to the bottom or sticky in its column |
+| `CallerHero.svelte` | Latest number, counts, end-of-round message |
+| `CallerBoard.svelte` | 11×9 tracking board with draw order |
+| `CallerHistory.svelte` | All numbers in draw order, collapsed |
+| `AutoCountdown.svelte` | Ring that shows the time to the next draw |
+| `MasterEmptyState.svelte` | Before a round exists: a pile of tokens, shortcut to player mode |
+| `SettingsButton.svelte` | Gear button and settings sheet / dialog |
+| `ConfirmDialog.svelte` | In-app replacement for `confirm()` |
+| `Bunting.svelte` | Decorative pennants |
+| `PageFooter.svelte` | Tagline and credit |
 
-### Game Logic & Coordination
+## Modules (`src/lib/`)
+
 | File | Purpose |
-|------|---------|
-| `src/lib/game-logic.js` | Stateless utilities: generateGrid (constraint-aware picker — exact 5 per row & per col, ascending-sorted columns, soft "no 3 consecutive filled cols per row" via rejection sampling), saveGrid, loadGrid, saveCrossedState, loadCrossedState, isRowComplete, getWaitingNumber. |
-| `src/lib/master-store.svelte.js` | Shared reactive `{called, remaining}` $state for the master deck, persisted to `loto_master`. Exports `masterState`, `loadMaster`, `saveMaster`, `startNewGame`, `drawNext`, `resetMaster`. Hydrated once via `+layout.svelte`'s `onMount` so player-side reads see the full history regardless of mount order. Replaced the single-slot `call-bus` to fix history-loss bugs (regen, reload, multi-tab) — see `plans/reports/code-reviewer-260430-2024-both-mode-consistency.md`. |
-| `src/lib/active-tab.svelte.js` | Single-active-tab coordinator via `BroadcastChannel`. New tab broadcasts `claim`; old tab sets `activeTab.inactive = true`. `+layout.svelte` mounts `watchActiveTab()` on boot and renders a fullscreen overlay banner ("Phiên Lô tô đang chạy ở tab khác. Nhấn để tiếp tục tại đây.") when inactive — nhấn calls `claimActiveTab()` which broadcasts back, inactivating the other tab in turn. Soft coordination only (cooperating tabs); no-op in browsers without `BroadcastChannel` (legacy iOS Safari ≤15.4). Prevents double auto-call intervals, double localStorage writers, and overlapping audio across tabs. |
-| `src/lib/player-auto-cross.js` | Pure `applyMasterCalls({grid, crossed, called, lastHandledIndex, manualUnticks, mode})`. Cursor-by-index dedup (vs the retired `at`-timestamp model), so any caller can pass `lastHandledIndex: 0` to replay master's full history (used by player regen + "Xoá đánh dấu" in both mode). Manual unticks suppress re-cross on replay. |
-| `src/lib/vietnamese-number.js` | `numberToVietnamese(n)` — pure utility mapping 0..90 to spoken Vietnamese, with tonal exceptions (15 → "mười lăm", 21 → "hai mươi mốt", 25 → "hai mươi lăm"). Out-of-range falls back to `String(n)`. |
-| `src/lib/voice.js` | Bundled-MP3 playback. Exports `playNumber(n)`, `playWaiting(n)` (sequences cho + N), `playBingo()`, `cancelPlayback()`. Lazy `<audio>` cache, cancel-then-play, token-based cancel ensures stale promises can't resume after a new event. Reads active voice from `settings.voice`; URLs go through `asset()` from `$app/paths` for basePath safety. |
-| `src/lib/audio-manifest.js` | Re-exports `static/audio/manifest.json` as `VOICES` (array) + `VOICE_IDS` (Set) + `DEFAULT_VOICE`. Manifest is generated by `scripts/generate-audio.py`. |
-| `src/lib/settings-store.svelte.js` | Reactive global UI settings via Svelte 5 runes. Stores 9 keys: `theme` (enum: "auto" / "light" / "dark"), `mode` (enum: "player" / "master" / "both"; replaces legacy `masterMode`), `autoCallEnabled` (bool), `autoCallSpeed` (1–10), `emptyCellColor` (hex), `voiceEnabledMaster` (bool), `voiceEnabledPlayer` (bool), `voiceWaitingNumber` (bool), `voice` (string id matching audio manifest). Persisted to localStorage `loto_settings`. Pushes values to CSS vars and `<html class="dark">` on `:root`. Per-key validators preserve old data. One-shot migration: `masterMode: true` → `mode: "both"`. |
+|---|---|
+| `game-logic.js` | Card generation, row checks, card persistence |
+| `row-events.js` | Which rows to announce after the marks change (pure) |
+| `player-auto-cross.js` | Applies the host's numbers to a card; checks the card's round (pure) |
+| `master-store.svelte.js` | The host's deck and round id |
+| `settings-store.svelte.js` | Settings, their validation, and applying them to the document |
+| `caller-signals.svelte.js` | Pause / stop signals for auto-call |
+| `voice.js` | Playback: number, then at most one event |
+| `voice-cache.js` | Offline copy of a voice other than the default |
+| `audio-manifest.js` | Voice list, clip names, clip URLs |
+| `active-tab.svelte.js` | One active tab at a time (`BroadcastChannel`) |
+| `update-prompt.svelte.js` | State of the update banner |
+| `overlay-history.js` | Back gesture closes the topmost overlay |
+| `focus-trap.js` | Focus and scroll lock for dialogs |
+| `wake-lock.js` | Keeps the screen on during a round |
 
-### Styling
-| File | Purpose |
-|------|---------|
-| `src/app.css` | Root styles: Tailwind @import, CSS variables (light/dark), Tailwind v4 `@variant dark (.dark *)` for explicit dark-mode class selector, `.loto-grid` & `.master-grid` (9-col), animations (fade-in, pop-in, bounce-slow, spin-slow, toast, cross-draw 200 ms cell mark, confetti-fall 1.6 s), `.cell-crossed` diagonal, `.confetti` falling-emoji helper. |
+Tests sit beside their module as `*.test.js`.
 
-### Tests
-| File | Purpose |
-|------|---------|
-| `src/lib/game-logic.test.js` | 33 unit tests: generateGrid shape (9×9, 5 per row/col, no duplicates), column ranges & ascending sort, no-3-consecutive soft constraint, row completion, waiting number detection, persistence (saveGrid/loadGrid/saveCrossedState/loadCrossedState/saveManualUnticks/loadManualUnticks with validators). |
-| `src/lib/settings-store.test.js` | 31 unit tests: defaults (incl. voice keys), loadSettings (restore 8 keys, apply CSS vars, toggle dark class, handle empty/corrupt), saveSettings, resetSettings, theme toggle (auto → OS pref detection), master mode, auto-call + speed, color validation, voice round-trip + invalid-id fallback. |
-| `src/lib/vietnamese-number.test.js` | 40 unit tests: ones (0–9), teens (10–19 incl. mười lăm), 20–90 incl. mốt and lăm exceptions, out-of-range fall-through. |
-| `src/lib/master-store.test.js` | 9 unit tests for shared master state: starts empty, `startNewGame` fills 1..90 unique, `drawNext` appends called and shifts remaining (returns null when exhausted), `resetMaster` clears, save+load round-trip, rejects corrupt JSON / out-of-range / oversize payloads. |
-| `src/lib/player-auto-cross.test.js` | 10 unit tests for `applyMasterCalls`: empty called no-op, cursor-at-length no-op, mode=player advances cursor without flipping, mode=both crosses uncrossed cell, full-history replay when cursor=0, manualUnticks skipped, grid=null no-ops with cursor advance, returns same crossed reference on no-flip. |
+## Styles and assets
 
-### Configuration & PWA
-| File | Purpose |
-|------|---------|
-| `vite.config.js` | Tailwind + SvelteKit + PWA plugins. SvelteKit options (adapter-static, dual basePath via `base-path.js`) go to the `sveltekit()` plugin; there is no `svelte.config.js`. vite-plugin-pwa generates `sw.js` from a `buildApp` hook. codeserver HMR config (port, allowedHosts, hmr). |
-| `package.json` | SvelteKit 3, Svelte 5 (runes), Tailwind 4, Vite, vite-plugin-pwa. `imports` maps `#lib/*` to `src/lib/*`. Scripts: dev, dev:codeserver, build, build:gh, lint, check, verify:pwa, test, test:watch. |
-| `.github/workflows/ci.yml` | Repo-root pipeline for push/PR. `test` (`npm test`) gates a two-profile `build` matrix; the artifacts feed `deploy-pages` (canonical, `https://tiennm99.github.io/loto/`), `deploy-firebase`, `preview-firebase`, and `android-debug`. |
-| `.github/actions/setup-web/` | Composite action: Node 24 + `npm ci` in `web/`. Shared by `ci.yml` and `android-release.yml`. |
-| `eslint.config.mjs` | ESLint 9 flat config (@eslint/js + eslint-plugin-svelte). Declares Svelte 5 rune globals. |
-| `jsconfig.json` | Extends `$app/tsconfig`; checkJs on for `src/` and `vite.config.js`. |
-| `.gitignore` | Excludes node_modules, build, .env.local, etc. |
-| `.env.example` | codeserver profile vars (CODESERVER_HOST, CODESERVER_PORT). |
-| `static/manifest.webmanifest` | PWA manifest: name, short_name, icons (192/512px), theme colors, display: standalone, scope, start_url. |
-| `static/icons/{192,512}.png` | PWA icons, rendered from `static/icons/source*.svg` (see README). |
-| `static/audio/{voiceId}/*.mp3` | Pre-generated Vietnamese voice clips (1–90 + cho + kinh per voice). Generated by `scripts/generate-audio.py`. SW caches at runtime (CacheFirst). |
-| `static/audio/manifest.json` | Voice list `{ id, edgeName, label, gender }[]`. |
-| `scripts/generate-audio.py` | One-shot Python script: generates 92 clips per voice, writes manifest. |
-| Service Worker (auto) | vite-plugin-pwa generates `/sw.js` (the manifest is the hand-written `static/manifest.webmanifest`). Precaches the app shell and the default voice. Prompt mode with an update banner. |
+| Path | Purpose |
+|---|---|
+| `src/app.css` | Tailwind import, colour tokens, `dark` and `wide` variants, shared classes, animations |
+| `src/fonts.css` | Be Vietnam Pro faces |
+| `static/audio/{voiceId}/*.mp3` | 92 clips per voice: 1–90, `cho`, `kinh` |
+| `static/audio/manifest.json` | Voice list |
+| `static/icons/` | PNG icons and their SVG sources |
+| `static/manifest.webmanifest` | Web app manifest |
 
-## Key Data Structures
+## Build and configuration
 
-**Grid**: 9×9 2D array of numbers (1–90). Empty cells are 0.  
-**Crossed**: 9×9 2D array of booleans indicating marked cells.  
-**Master State**: `{ called: number[], remaining: number[] }` — drawn and undrawn numbers.
+| Path | Purpose |
+|---|---|
+| `vite.config.js` | Tailwind, SvelteKit options, service worker generation, dev server |
+| `base-path.js` | Base path per build profile |
+| `scripts/verify-pwa-build.mjs` | Post-build checks (`npm run verify:pwa`) |
+| `scripts/generate-audio.py` | Regenerates the voice clips |
+| `eslint.config.mjs`, `jsconfig.json` | Lint; type checking of the JSDoc types |
+| `../.github/workflows/ci.yml` | Lint, type check, tests, both builds, deploys |
 
-## Storage Keys (localStorage)
+## Storage keys
 
-| Key | Use Case |
-|-----|----------|
-| `loto_grid` | Player's card numbers. |
-| `loto_crossed` | Player's marked cells. |
-| `loto_master` | Host's drawn/remaining numbers. |
-| `loto_settings` | Global UI settings: `{ theme, mode, autoCallEnabled, autoCallSpeed, emptyCellColor, voiceEnabledMaster, voiceEnabledPlayer, voiceWaitingNumber, voice }`. |
-
-Old `masterMode` bool is migrated on load: `masterMode: true` → `mode: "both"`. `loto_master_card_*` keys no longer written but old saved data untouched.
-
-## Component Hierarchy
-
-```
-RootLayout
-└── HomePage (/)   ← single page; any other URL redirects to /
-    ├── [if settings.mode !== "master"]
-    │   └── PlayerBoard (storagePrefix="loto")
-    ├── [if settings.mode !== "player"]
-    │   └── MasterPanel (mutates master-store; player auto-cross derives from it)
-    └── PageFooter
-```
-
-## Key Functions
-
-| Function | Location | Effect |
-|----------|----------|--------|
-| `pickFilledCols()` | game-logic.js | Per-row column selection that guarantees exact 5 per col (forces any col whose remaining quota equals rowsLeft, random-fills the rest). |
-| `generateGrid()` | game-logic.js | Builds 9×9; ascending-sorted numbers per column. |
-| `isRowComplete()` | game-logic.js | Boolean: all non-zero cells in row crossed? |
-| `getWaitingNumber()` | game-logic.js | Returns the single uncrossed number in row, or null. |
-| `handleCellClick()` | PlayerBoard.svelte | Toggle crossed[row][col]. |
-| `saveGrid()` / `loadGrid()` | game-logic.js | localStorage with prefix-based keys. |
-
-Last reviewed: 2026-05-09
-Last synced: 2026-05-09 (deploy target switched from Cloudflare Pages to GitHub Pages; CSP-hash machinery and `_headers` / `_redirects` removed)
+`loto_settings`, `loto_master`, `loto_grid`, `loto_crossed`,
+`loto_manualUnticks`, `loto_cardRound`. A stored `masterMode: true` is read as
+`mode: "both"`.

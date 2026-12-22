@@ -5,58 +5,72 @@ import {
   pushOverlay,
 } from "./overlay-history.js";
 
-// happy-dom's History does not reliably emit popstate for back(), so we drive
-// the event by hand. That also keeps these tests about our own bookkeeping
-// rather than the polyfill's fidelity.
-function firePopState() {
-  window.dispatchEvent(new Event("popstate"));
+/**
+ * Stand-in for the session history. Like a browser's, and unlike happy-dom's,
+ * `go()` lands later and counts from wherever the history is by then.
+ * Index 0 is the page before the app, index 1 the app itself.
+ */
+let entries = /** @type {any[]} */ ([]);
+let index = 0;
+
+/** @param {number} delta */
+function traverse(delta) {
+  setTimeout(() => {
+    index += delta;
+    window.dispatchEvent(new Event("popstate"));
+  }, 5);
 }
 
-/** @type {ReturnType<typeof vi.spyOn>} */
-let back;
-/** @type {ReturnType<typeof vi.spyOn>} */
-let pushState;
+/** The user's back gesture. */
+function pressBack() {
+  traverse(-1);
+  vi.runAllTimers();
+}
 
 beforeEach(() => {
+  vi.useFakeTimers();
   _resetOverlayHistoryForTest();
-  back = vi.spyOn(history, "back").mockImplementation(() => {});
-  pushState = vi.spyOn(history, "pushState").mockImplementation(() => {});
+  entries = ["outside", "app"];
+  index = 1;
+  vi.spyOn(history, "go").mockImplementation((delta) => traverse(delta ?? 0));
+  vi.spyOn(history, "pushState").mockImplementation((state) => {
+    entries = [...entries.slice(0, index + 1), state];
+    index++;
+  });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("overlay-history", () => {
   it("pushes one history entry per overlay", () => {
     pushOverlay(() => {});
-    expect(pushState).toHaveBeenCalledTimes(1);
+    expect(index).toBe(2);
   });
 
   it("omits SvelteKit's history index so the router ignores the entry", () => {
     pushOverlay(() => {});
-    const state = pushState.mock.calls[0][0];
     // SvelteKit gates its popstate handler on this key; if we ever leak it,
     // back presses would trigger router navigation instead of closing a modal.
-    expect(Object.keys(state)).toEqual(["lotoOverlay"]);
+    expect(Object.keys(entries[index])).toEqual(["lotoOverlay"]);
   });
 
   it("closes the overlay on back", () => {
     const close = vi.fn();
     pushOverlay(close);
-    firePopState();
+    pressBack();
     expect(close).toHaveBeenCalledTimes(1);
+    expect(index).toBe(1);
   });
 
   it("programmatic close pops the sentinel without re-closing", () => {
     const close = vi.fn();
     const dispose = pushOverlay(close);
-
     dispose();
-    expect(back).toHaveBeenCalledTimes(1);
-
-    // The back() above produces a popstate; it must be swallowed.
-    firePopState();
+    vi.runAllTimers();
+    expect(index).toBe(1);
     expect(close).not.toHaveBeenCalled();
   });
 
@@ -66,12 +80,13 @@ describe("overlay-history", () => {
     pushOverlay(closeA);
     pushOverlay(closeB);
 
-    firePopState();
+    pressBack();
     expect(closeB).toHaveBeenCalledTimes(1);
     expect(closeA).not.toHaveBeenCalled();
 
-    firePopState();
+    pressBack();
     expect(closeA).toHaveBeenCalledTimes(1);
+    expect(index).toBe(1);
   });
 
   it("disposing a non-top overlay keeps the remaining one closable", () => {
@@ -81,29 +96,62 @@ describe("overlay-history", () => {
     pushOverlay(closeB);
 
     disposeA();
-    expect(back).toHaveBeenCalledTimes(1);
-    firePopState(); // swallowed — caused by disposeA
+    vi.runAllTimers();
     expect(closeB).not.toHaveBeenCalled();
+    expect(index).toBe(2);
 
-    firePopState(); // real back press
+    pressBack();
     expect(closeB).toHaveBeenCalledTimes(1);
     expect(closeA).not.toHaveBeenCalled();
+    expect(index).toBe(1);
+  });
+
+  it("stays on the page when one overlay replaces another in one update", () => {
+    const closeB = vi.fn();
+    const disposeA = pushOverlay(() => {});
+    disposeA();
+    const disposeB = pushOverlay(closeB);
+    vi.runAllTimers();
+    expect(index).toBe(2);
+    expect(closeB).not.toHaveBeenCalled();
+
+    disposeB();
+    vi.runAllTimers();
+    expect(index).toBe(1);
+  });
+
+  it("waits for a traversal in flight before pushing the next overlay", () => {
+    const closeB = vi.fn();
+    const disposeA = pushOverlay(() => {});
+    disposeA();
+    vi.advanceTimersByTime(1); // go() called, popstate not here yet
+    expect(history.go).toHaveBeenCalledTimes(1);
+    pushOverlay(closeB);
+    vi.runAllTimers();
+    expect(index).toBe(2);
+    expect(closeB).not.toHaveBeenCalled();
+
+    pressBack();
+    expect(closeB).toHaveBeenCalledTimes(1);
+    expect(index).toBe(1);
   });
 
   it("disposing twice is harmless", () => {
-    const close = vi.fn();
-    const dispose = pushOverlay(close);
+    const dispose = pushOverlay(() => {});
     dispose();
     dispose();
-    expect(back).toHaveBeenCalledTimes(1);
+    vi.runAllTimers();
+    dispose();
+    vi.runAllTimers();
+    expect(index).toBe(1);
   });
 
   it("a back press after the overlay already closed is a no-op", () => {
     const close = vi.fn();
     const dispose = pushOverlay(close);
     dispose();
-    firePopState(); // swallowed
-    expect(() => firePopState()).not.toThrow();
+    vi.runAllTimers();
+    expect(() => pressBack()).not.toThrow();
     expect(close).not.toHaveBeenCalled();
   });
 });

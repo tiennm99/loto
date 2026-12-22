@@ -26,29 +26,52 @@ const stack = [];
 
 let seq = 0;
 
+/** Sentinel entries in the history, once any traversal in flight has landed. */
+let sentinels = 0;
+
 /**
- * Number of `popstate` events to swallow because we caused them ourselves via
- * `history.back()` in `dispose()`. Without this, closing by button or Escape
- * would pop the sentinel AND re-run `close()`.
+ * True while a `history.go()` of ours has not produced its `popstate` yet.
+ * That event must not close an overlay, and nothing may be pushed before it:
+ * the traversal is asynchronous and would remove the new entry instead.
  */
-let suppress = 0;
+let traversing = false;
+
+/** @type {ReturnType<typeof setTimeout> | null} */
+let cleanup = null;
 
 let listening = false;
 
+/**
+ * Bring the number of sentinels in line with the open overlays. Comparing
+ * totals, rather than undoing one push per close, is what lets one dialog
+ * replace another: the new one simply takes over the old one's entry.
+ */
+function reconcile() {
+  if (traversing) return; // runs again when the popstate arrives
+  while (sentinels < stack.length) {
+    history.pushState({ lotoOverlay: stack[sentinels].id }, "");
+    sentinels++;
+  }
+  const surplus = sentinels - stack.length;
+  if (surplus > 0) {
+    sentinels -= surplus;
+    traversing = true;
+    history.go(-surplus);
+  }
+}
+
 function onPopState() {
-  if (suppress > 0) {
-    suppress--;
+  if (traversing) {
+    traversing = false;
+    reconcile();
     return;
   }
+  if (sentinels > 0) sentinels--;
   const entry = stack.pop();
   entry?.close();
 }
 
-/**
- * Installed on first use and left in place for the page lifetime. Removing it
- * when the stack empties would strand a pending suppressed `popstate`, leaking
- * a `suppress` count into the next overlay and swallowing a real back press.
- */
+/** Installed on first use and left in place for the page lifetime. */
 function startListening() {
   if (listening) return;
   window.addEventListener("popstate", onPopState);
@@ -61,8 +84,11 @@ function dispose(entry) {
   // Already gone — closed by a back press, which ran `close()` itself.
   if (i === -1) return;
   stack.splice(i, 1);
-  suppress++;
-  history.back();
+  // Not at once: another overlay may be about to open in the same update.
+  cleanup ??= setTimeout(() => {
+    cleanup = null;
+    reconcile();
+  }, 0);
 }
 
 /**
@@ -70,8 +96,8 @@ function dispose(entry) {
  * overlay closes by any other route (button, Escape, backdrop tap) so the
  * sentinel is popped and history stays balanced.
  *
- * Nested overlays close LIFO. Each overlay owns exactly one history entry, so
- * disposing a non-top overlay still pops one entry and the counts stay level.
+ * Nested overlays close LIFO, and disposing a non-top overlay keeps the
+ * remaining ones closable by back.
  *
  * @param {() => void} close — closes this overlay; must be idempotent-safe
  * @returns {() => void} dispose
@@ -81,12 +107,15 @@ export function pushOverlay(close) {
   const entry = { id: ++seq, close };
   stack.push(entry);
   startListening();
-  history.pushState({ lotoOverlay: entry.id }, "");
+  if (sentinels < stack.length) reconcile();
   return () => dispose(entry);
 }
 
 /** Test-only teardown so module state doesn't leak across cases. */
 export function _resetOverlayHistoryForTest() {
   stack.length = 0;
-  suppress = 0;
+  sentinels = 0;
+  traversing = false;
+  if (cleanup) clearTimeout(cleanup);
+  cleanup = null;
 }

@@ -303,6 +303,38 @@ export function loadManualUnticks(prefix = "loto") {
   }
 }
 
+/** @param {any} v */
+function isRoundId(v) {
+  return Number.isSafeInteger(v) && v >= 0;
+}
+
+/**
+ * Remember which caller round the card's marks belong to. 0 = none.
+ * @param {number} roundId
+ * @param {string} [prefix]
+ */
+export function saveCardRound(roundId, prefix = "loto") {
+  try {
+    localStorage.setItem(`${prefix}_cardRound`, JSON.stringify(roundId));
+  } catch {
+    // see saveGrid
+  }
+}
+
+/**
+ * @param {string} [prefix]
+ * @returns {number} the round id, or 0 when the card was never synced
+ */
+export function loadCardRound(prefix = "loto") {
+  try {
+    return (
+      safeParse(localStorage.getItem(`${prefix}_cardRound`), isRoundId) ?? 0
+    );
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Locate the first non-crossed cell holding `num` on the grid.
  * Returns `null` when the number is absent or already crossed everywhere.

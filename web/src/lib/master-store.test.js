@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   drawNext,
   loadMaster,
@@ -13,7 +13,12 @@ beforeEach(() => {
   localStorage.clear();
   masterState.called = [];
   masterState.remaining = [];
+  masterState.roundId = 0;
   masterState.hydrated = false;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("master-store", () => {
@@ -78,6 +83,45 @@ describe("master-store", () => {
     );
     loadMaster();
     expect(masterState.called).toEqual([]);
+  });
+
+  describe("roundId", () => {
+    it("is 0 until a round starts and changes with every new round", () => {
+      vi.useFakeTimers({ now: 1_000 });
+      expect(masterState.roundId).toBe(0);
+      startNewGame();
+      expect(masterState.roundId).toBe(1_000);
+      vi.advanceTimersByTime(5);
+      startNewGame();
+      expect(masterState.roundId).toBe(1_005);
+    });
+
+    it("stays the same across draws and a save + load", () => {
+      startNewGame();
+      const id = masterState.roundId;
+      drawNext();
+      saveMaster();
+      masterState.roundId = 0;
+      loadMaster();
+      expect(masterState.roundId).toBe(id);
+    });
+
+    it.each([undefined, null, "12", -1, 1.5, 1e300])(
+      "loads the round with id 0 when the saved id is %s",
+      (roundId) => {
+        startNewGame();
+        drawNext();
+        const { called, remaining } = masterState;
+        localStorage.setItem(
+          "loto_master",
+          JSON.stringify({ called, remaining, roundId }),
+        );
+        masterState.called = [];
+        loadMaster();
+        expect(masterState.called).toEqual(called);
+        expect(masterState.roundId).toBe(0);
+      },
+    );
   });
 
   describe("deck partition validation", () => {

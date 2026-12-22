@@ -19,6 +19,9 @@ const VALID_MODES = /** @type {const} */ (["player", "master", "both"]);
  * replacement for that control, so the rungs need to reach genuinely large.
  */
 export const BOARD_TEXT_SCALES = /** @type {const} */ ([0.9, 1, 1.15, 1.3]);
+/** Browser/status bar colour per theme. Dark matches the page background.
+ *  The pre-paint script in app.html repeats the dark value. */
+const THEME_COLOR = Object.freeze({ light: "#1565c0", dark: "#050813" });
 /** Hard cap on stored settings JSON to keep poisoned origins from
  *  stalling the UI on mount. Real settings serialize to ~200 bytes. */
 const MAX_STORAGE_BYTES = 8_192;
@@ -135,8 +138,12 @@ function applyTheme() {
     mqlListener = null;
   }
   const root = document.documentElement;
-  const set = (/** @type {boolean} */ dark) =>
+  const set = (/** @type {boolean} */ dark) => {
     root.classList.toggle("dark", dark);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", dark ? THEME_COLOR.dark : THEME_COLOR.light);
+  };
   if (settings.theme === "dark") {
     set(true);
   } else if (settings.theme === "light") {

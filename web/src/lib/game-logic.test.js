@@ -5,9 +5,11 @@ import {
   generateGrid,
   getWaitingNumber,
   isRowComplete,
+  loadCardRound,
   loadCrossedState,
   loadGrid,
   loadManualUnticks,
+  saveCardRound,
   saveCrossedState,
   saveGrid,
   saveManualUnticks,
@@ -336,5 +338,26 @@ describe("saveManualUnticks / loadManualUnticks roundtrip", () => {
     saveManualUnticks(new Set([5]), "alt");
     expect(loadManualUnticks("alt")).toEqual(new Set([5]));
     expect(loadManualUnticks("loto")).toEqual(new Set());
+  });
+});
+
+describe("saveCardRound / loadCardRound roundtrip", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("round-trips a round id", () => {
+    saveCardRound(1766390400000, "loto");
+    expect(localStorage.getItem("loto_cardRound")).toBe("1766390400000");
+    expect(loadCardRound("loto")).toBe(1766390400000);
+  });
+
+  it("returns 0 when nothing is stored", () => {
+    expect(loadCardRound("loto")).toBe(0);
+  });
+
+  it("returns 0 for anything that is not a non-negative integer", () => {
+    for (const raw of ['"7"', "-1", "1.5", "null", "{oops"]) {
+      localStorage.setItem("loto_cardRound", raw);
+      expect(loadCardRound("loto"), raw).toBe(0);
+    }
   });
 });

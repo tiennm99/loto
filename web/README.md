@@ -16,22 +16,23 @@ mounts `static/audio/` straight into its APK, so the voice clips exist once.
 ## Features
 
 - **Number board** — 1–90 grid; called numbers highlight as they are drawn
-- **Host panel** — enable "Chế độ quản trò" (host mode) in settings to reveal the
-  master draw panel inline below your player card
+- **Host panel** — choose "Quản trò" (host only) or "Cả hai" (host and player card)
+  under "Chế độ hiển thị" in settings
 - **Vietnamese voice callouts** — pre-generated MP3 clips for every number using
   Microsoft Edge TTS (`edge-tts`); multiple voices selectable in settings; no API
   key or internet connection needed at runtime
-- **Auto-cross player card** — optional automatic crossing of numbers on the player's
-  bingo card as they are called
-- **Auto-countdown** — configurable delay between number draws for unattended calling
-- **PWA** — installable as a progressive web app; works offline after first load
+- **Auto-cross player card** — in "Cả hai" mode the numbers drawn on this device are
+  crossed on the player card
+- **Auto-call** — draws a number every 1–10 seconds, with a countdown ring
+- **PWA** — installable as a progressive web app; works offline after first load, with
+  the voice you picked
 - **Static export** — no server; deploys to any static host or GitHub Pages
 
 ---
 
 ## Requirements
 
-[Node.js](https://nodejs.org) 18+ and npm.
+[Node.js](https://nodejs.org) 22.17+ and npm (CI uses Node 24).
 
 ---
 
@@ -39,9 +40,9 @@ mounts `static/audio/` straight into its APK, so the voice clips exist once.
 
 ```sh
 git clone https://github.com/tiennm99/loto
-cd loto
+cd loto/web
 npm install
-npm run dev     # dev server at http://localhost:5173
+npm run dev     # dev server at http://localhost:3000
 ```
 
 ---
@@ -57,7 +58,7 @@ npm run dev     # dev server at http://localhost:5173
 | `npm test` | Run unit tests |
 | `npm run lint` | ESLint check |
 | `npm run check` | svelte-check type check (JSDoc) |
-| `npm run verify:pwa` | Check the service worker in `build/` (after a build, same `BUILD_PROFILE`) |
+| `npm run verify:pwa` | Check the service worker and page HTML in `build/` (after a build, same `BUILD_PROFILE`) |
 
 ---
 
@@ -68,7 +69,7 @@ Copy `.env.example` to `.env.local` and set:
 | Variable | Description |
 |---|---|
 | `CODESERVER_HOST` | Hostname for code-server reverse-proxy dev (optional) |
-| `CODESERVER_PORT` | Port for code-server proxy (optional) |
+| `CODESERVER_PORT` | Dev server port, also used by the code-server proxy (default 3000) |
 
 When running inside code-server use `npm run dev:codeserver` and open
 `https://<CODESERVER_HOST>/absproxy/<CODESERVER_PORT>/` (use `/absproxy/`, not
@@ -87,18 +88,20 @@ src/
 │   ├── game-logic.js          # Draw state, number pool, called-number tracking
 │   ├── master-store.svelte.js # Host panel state (Svelte 5 runes store)
 │   ├── settings-store.svelte.js
-│   ├── voice.js               # Audio manifest loader + clip player
+│   ├── voice.js               # Clip player: number, then Chờ / Kinh
+│   ├── voice-cache.js         # Offline copy of a non-default voice
 │   ├── player-auto-cross.js   # Auto-cross logic
 │   ├── MasterPanel.svelte     # Host draw UI
-│   ├── PlayerBoard.svelte     # Bingo card + number grid
-│   └── AutoCountdown.svelte   # Countdown timer between draws
+│   └── PlayerBoard.svelte     # Player card
 static/
 └── audio/{voiceId}/   # Pre-generated MP3 clips (one per number per voice)
 scripts/
 └── generate-audio.py  # Regenerates audio clips via edge-tts
 ```
 
-Game state lives entirely in Svelte 5 rune stores; no server round-trips.
+Game state lives entirely in Svelte 5 rune stores; no server round-trips. The full
+file list is in [`docs/codebase-summary.md`](docs/codebase-summary.md), the design in
+[`docs/system-architecture.md`](docs/system-architecture.md).
 
 ### Build config
 
@@ -120,7 +123,9 @@ The service worker comes from
 `static/manifest.webmanifest`. `+layout.svelte` registers it through
 `virtual:pwa-register` and wires `onNeedRefresh` to the update banner in
 `src/lib/update-prompt.svelte.js`. It precaches the app shell plus the default
-voice; other voices are cached on first play.
+voice. Another voice is downloaded whole by `src/lib/voice-cache.js` when the user
+picks it: `<audio>` elements send Range requests, whose 206 answers the service
+worker cannot store.
 
 `@vite-pwa/sveltekit` is not used: it generates `sw.js` when Vite's SSR build
 closes, which assumed SvelteKit 2's build order. SvelteKit 3 builds SSR first,
@@ -130,8 +135,9 @@ then the client, then prerenders, all inside its `buildApp` hook, so
 the adapter copies `.svelte-kit/output` into `build/`.
 `npm run verify:pwa` checks the result after a build (run it with the same
 `BUILD_PROFILE`).
-Audio manifest is generated once at build prep time — the app reads a JSON manifest
-on load and plays the appropriate clip for each drawn number.
+
+The voice list, `static/audio/manifest.json`, is written by the audio script below and
+bundled into the app.
 
 ---
 
@@ -169,8 +175,8 @@ Deployed to GitHub Pages by the `deploy-pages` job in
 `.github/workflows/ci.yml` on push to `main`. Build command: `npm run build:gh`
 (sets `/loto` base path). Static output in `build/`.
 
-The same workflow also deploys the base-`""` build to Firebase Hosting and
-bundles it into the debug APK, so `web/` is built once per base path per run.
+The same workflow also deploys the base-`""` build to Firebase Hosting, so `web/` is
+built once per base path per run.
 
 ---
 
