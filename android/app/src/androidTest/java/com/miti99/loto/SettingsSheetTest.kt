@@ -1,5 +1,7 @@
 package com.miti99.loto
 
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -60,5 +62,24 @@ class SettingsSheetTest {
         composeRule.onNodeWithText("Chế độ hiển thị").assertExists()
         composeRule.onNodeWithText("Âm thanh").assertExists()
         composeRule.onNodeWithText("Màu ô trống").assertExists()
+    }
+
+    @Test
+    fun choicesReportWhichOneIsSelected() {
+        openSheet()
+        composeRule.onNodeWithText("Người chơi").assertIsSelected()
+        composeRule.onNodeWithText("Cả hai").assertIsNotSelected()
+        composeRule.onNodeWithContentDescription("Đặt màu #7030A0").assertIsSelected()
+    }
+
+    @Test
+    fun resetAsksFirst() {
+        openSheet()
+        composeRule.onNodeWithText("Đặt lại").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Chế độ sẽ trở về Người chơi.").assertExists()
+        composeRule.onNodeWithText("Thôi").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Chế độ sẽ trở về Người chơi.").assertDoesNotExist()
     }
 }

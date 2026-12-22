@@ -267,14 +267,18 @@ class PlayerBoardViewModelTest {
             repeat(90) { env.masterStore.drawNext() } // board fully crossed
             runCurrent()
             env.viewModel.dismissCongrats()
+            // An untick holds one row back; clearing forgets the untick.
+            val col = env.viewModel.uiState.value.grid!![0].indexOfFirst { it > 0 }
+            env.viewModel.onCellClick(0, col)
             val announcedBefore = env.voice.utterances.size
 
-            // The clear-replay instantly re-completes every row — the Kinh
-            // modal and clip must fire from the replay itself, not wait for
-            // a next draw that may never come.
+            // The clear-replay completes that row — the Kinh modal and clip
+            // must fire from the replay itself, not wait for a next draw
+            // that may never come.
             env.viewModel.clearMarks()
             runCurrent()
             assertTrue(env.viewModel.uiState.value.showCongrats)
+            assertEquals(listOf(1), env.viewModel.uiState.value.completedRows)
             assertEquals(listOf("kinh"), env.voice.utterances.last())
             assertTrue(env.voice.utterances.size > announcedBefore)
         }
@@ -556,4 +560,43 @@ class PlayerBoardViewModelTest {
             assertEquals(1, env.voice.cancelCount)
             assertNotNull(env.viewModel.uiState.value.grid)
         }
+
+    @Test
+    fun `undoing a completed row lets its real Kinh fire later`() = runTest(dispatcher) {
+        val env = env(playerVoiceOn)
+        env.viewModel.generate()
+        runCurrent()
+        val cols = rowCells(env, 0).map { it.first }
+        cols.forEach { env.viewModel.onCellClick(0, it) }
+        runCurrent()
+        env.viewModel.dismissCongrats()
+        env.viewModel.dismissToast()
+
+        // The untick alone must not announce a new "Chờ".
+        val announced = env.voice.utterances.size
+        env.viewModel.onCellClick(0, cols[4])
+        runCurrent()
+        assertNull(env.viewModel.uiState.value.waitingNumber)
+        assertEquals(announced, env.voice.utterances.size)
+
+        env.viewModel.onCellClick(0, cols[4])
+        runCurrent()
+        assertTrue(env.viewModel.uiState.value.showCongrats)
+        assertEquals(1, env.viewModel.uiState.value.congratsRow)
+        assertEquals(listOf("kinh"), env.voice.utterances.last())
+        assertEquals(announced + 1, env.voice.utterances.size)
+    }
+
+    @Test
+    fun `the Kinh dialog closes when its row is no longer complete`() = runTest(dispatcher) {
+        val env = env(playerVoiceOn)
+        env.viewModel.generate()
+        runCurrent()
+        val cols = rowCells(env, 0).map { it.first }
+        cols.forEach { env.viewModel.onCellClick(0, it) }
+        assertTrue(env.viewModel.uiState.value.showCongrats)
+
+        env.viewModel.onCellClick(0, cols[0])
+        assertFalse(env.viewModel.uiState.value.showCongrats)
+    }
 }

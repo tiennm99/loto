@@ -87,4 +87,43 @@ class MasterStoreTest {
             assertEquals(90, store.state.value.remaining.size)
             assertFalse(store.loading.value)
         }
+
+    @Test
+    fun `every new round gets a new id that its draws keep`() = runTest(dispatcher) {
+        var now = 1_000L
+        val store = MasterStore(
+            GameStateRepository(InMemoryDataStore()),
+            backgroundScope,
+            DrawDeck(Random(1)),
+            now = { now },
+        )
+        assertEquals(UNKNOWN_ROUND_ID, store.state.value.roundId)
+
+        store.startNewGame()
+        assertEquals(1_000L, store.state.value.roundId)
+        store.drawNext()
+        assertEquals(1_000L, store.state.value.roundId)
+
+        // Same millisecond, then a clock set back.
+        store.startNewGame()
+        assertEquals(1_001L, store.state.value.roundId)
+        now = 5L
+        store.startNewGame()
+        assertEquals(1_002L, store.state.value.roundId)
+    }
+
+    @Test
+    fun `onDrawn sees the number before the state publishes it`() = runTest(dispatcher) {
+        val store = MasterStore(GameStateRepository(InMemoryDataStore()), backgroundScope, DrawDeck(Random(1)))
+        store.startNewGame()
+        var calledAtAnnounce: List<Int>? = null
+        var announced: Int? = null
+        val drawn = store.drawNext {
+            announced = it
+            calledAtAnnounce = store.state.value.called
+        }
+        assertEquals(drawn, announced)
+        assertEquals(emptyList<Int>(), calledAtAnnounce)
+        assertEquals(listOf(drawn), store.state.value.called)
+    }
 }

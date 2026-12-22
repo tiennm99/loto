@@ -177,4 +177,38 @@ class GameStateRepositoryTest {
         repo.savePlayerState(PlayerRoundState(grid, grid.map { r -> r.map { false } }, emptySet()))
         repo.saveMasterState(MasterRoundState(called = emptyList(), remaining = (1..90).toList()))
     }
+
+    @Test
+    fun `round ids round-trip`() = runTest {
+        val repo = GameStateRepository(InMemoryDataStore())
+        val grid = CardGenerator.generateGrid(Random(5))
+        val player = PlayerRoundState(grid, grid.map { r -> r.map { false } }, emptySet(), cardRound = 77)
+        val master = MasterRoundState(called = emptyList(), remaining = (1..90).toList(), roundId = 78)
+        repo.savePlayerState(player)
+        repo.saveMasterState(master)
+        assertEquals(player, repo.loadPlayerState())
+        assertEquals(master, repo.loadMasterState())
+    }
+
+    @Test
+    fun `rounds saved without an id still load, as unknown`() = runTest {
+        val store = InMemoryDataStore()
+        val repo = GameStateRepository(store)
+        val grid = CardGenerator.generateGrid(Random(6))
+        store.edit {
+            it[stringPreferencesKey("player_grid")] = grid.flatten().joinToString(",")
+            it[stringPreferencesKey("player_crossed")] = "1".repeat(81)
+            it[stringPreferencesKey("player_manual_unticks")] = "7"
+            it[stringPreferencesKey("master_called")] = "1,2"
+            it[stringPreferencesKey("master_remaining")] = (3..90).joinToString(",")
+        }
+        assertEquals(
+            PlayerRoundState(grid, grid.map { r -> r.map { true } }, setOf(7), UNKNOWN_ROUND_ID),
+            repo.loadPlayerState(),
+        )
+        assertEquals(
+            MasterRoundState(listOf(1, 2), (3..90).toList(), UNKNOWN_ROUND_ID),
+            repo.loadMasterState(),
+        )
+    }
 }

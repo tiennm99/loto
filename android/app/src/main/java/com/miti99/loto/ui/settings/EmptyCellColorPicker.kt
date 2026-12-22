@@ -2,15 +2,16 @@ package com.miti99.loto.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -23,12 +24,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.miti99.loto.R
 import com.miti99.loto.ui.theme.LotoTheme
@@ -67,69 +71,80 @@ fun EmptyCellColorPicker(
         draft = null
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, palette.buttonSecondaryBorder, RoundedCornerShape(12.dp))
-            .padding(12.dp),
-    ) {
-        SectionCaption(stringResource(R.string.settings_empty_color_custom))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Caption(stringResource(R.string.settings_empty_color_presets))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.selectableGroup(),
+        ) {
+            for (row in PRESETS.chunked(5)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (hexValue in row) {
+                        PresetSwatch(hexValue, value, onPick, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        Caption(
+            stringResource(R.string.settings_empty_color_custom),
+            modifier = Modifier.padding(top = 16.dp),
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(48.dp, 40.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(56.dp, 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(color)
-                    .border(1.dp, palette.buttonSecondaryBorder, RoundedCornerShape(8.dp)),
+                    .border(1.dp, palette.buttonSecondaryBorder, RoundedCornerShape(12.dp)),
             )
             Text(
                 text = shown.uppercase(),
-                color = palette.buttonSecondaryText,
+                color = palette.subtitle,
                 fontSize = 14.sp,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
-        ChannelSlider("R", r, onChange = { draft = hex(it, g, b) }, onChangeFinished = commitDraft)
-        ChannelSlider("G", g, onChange = { draft = hex(r, it, b) }, onChangeFinished = commitDraft)
-        ChannelSlider("B", b, onChange = { draft = hex(r, g, it) }, onChangeFinished = commitDraft)
-
-        SectionCaption(
-            stringResource(R.string.settings_empty_color_presets),
-            modifier = Modifier.padding(top = 12.dp),
+        ChannelSlider(
+            label = "R",
+            description = stringResource(R.string.settings_empty_color_red),
+            channel = r,
+            onChange = { draft = hex(it, g, b) },
+            onChangeFinished = commitDraft,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (hexValue in PRESETS.take(5)) {
-                PresetSwatch(hexValue, value, onPick, Modifier.weight(1f))
-            }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            for (hexValue in PRESETS.drop(5)) {
-                PresetSwatch(hexValue, value, onPick, Modifier.weight(1f))
-            }
-        }
+        ChannelSlider(
+            label = "G",
+            description = stringResource(R.string.settings_empty_color_green),
+            channel = g,
+            onChange = { draft = hex(r, it, b) },
+            onChangeFinished = commitDraft,
+        )
+        ChannelSlider(
+            label = "B",
+            description = stringResource(R.string.settings_empty_color_blue),
+            channel = b,
+            onChange = { draft = hex(r, g, it) },
+            onChangeFinished = commitDraft,
+        )
     }
 }
 
 @Composable
-private fun SectionCaption(text: String, modifier: Modifier = Modifier) {
+private fun Caption(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = text.uppercase(),
+        text = text,
         color = LotoTheme.palette.subtitle,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.08.em,
-        modifier = modifier.padding(bottom = 6.dp),
+        fontSize = 14.sp,
+        modifier = modifier.padding(bottom = 8.dp),
     )
 }
 
 @Composable
 private fun ChannelSlider(
     label: String,
+    /** Channel name for screen readers; [label] is a bare letter. */
+    description: String,
     channel: Int,
     onChange: (Int) -> Unit,
     onChangeFinished: () -> Unit,
@@ -141,24 +156,27 @@ private fun ChannelSlider(
             color = palette.subtitle,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(end = 8.dp),
+            modifier = Modifier.padding(end = 8.dp).clearAndSetSemantics {},
         )
         Slider(
             value = channel.toFloat(),
-            onValueChange = { onChange(it.toInt().coerceIn(0, 255)) },
+            onValueChange = { onChange(it.roundToInt().coerceIn(0, 255)) },
             onValueChangeFinished = onChangeFinished,
             valueRange = 0f..255f,
             colors = SliderDefaults.colors(
                 thumbColor = palette.title,
                 activeTrackColor = palette.title,
             ),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = description
+                stateDescription = channel.toString()
+            },
         )
         Text(
             text = channel.toString(),
             color = palette.subtitle,
             fontSize = 12.sp,
-            modifier = Modifier.padding(start = 8.dp),
+            modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {},
         )
     }
 }
@@ -172,17 +190,33 @@ private fun PresetSwatch(
 ) {
     val palette = LotoTheme.palette
     val selected = selectedValue.equals(hexValue, ignoreCase = true)
+    val label = stringResource(R.string.settings_empty_color_pick, hexValue)
+    // The selection ring keeps a gap to the colour, so it shows on any swatch.
     Box(
         modifier = modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
-            .background(hexValue.toComposeColor())
-            .border(
-                width = if (selected) 3.dp else 2.dp,
-                color = if (selected) palette.title else palette.buttonSecondaryBorder,
-                shape = RoundedCornerShape(8.dp),
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = { onPick(hexValue) },
             )
-            .clickable { onPick(hexValue) },
+            .semantics { contentDescription = label }
+            .then(
+                if (selected) {
+                    Modifier
+                        .border(3.dp, palette.title, RoundedCornerShape(12.dp))
+                        .padding(5.dp)
+                } else {
+                    Modifier
+                },
+            )
+            .background(hexValue.toComposeColor(), RoundedCornerShape(if (selected) 7.dp else 12.dp))
+            .border(
+                width = 1.dp,
+                color = palette.buttonSecondaryBorder,
+                shape = RoundedCornerShape(if (selected) 7.dp else 12.dp),
+            ),
     )
 }
 

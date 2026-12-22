@@ -9,22 +9,25 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -32,23 +35,14 @@ import com.miti99.loto.R
 import com.miti99.loto.game.PlayerCard
 import com.miti99.loto.ui.theme.LotoTheme
 
-/*
- * Visual parity notes (from web PlayerBoard.svelte + app.css):
- * - The sheet is 3 stacked 3×9 sections (Tân Tân physical card), each headed
- *   by an italic uppercase label band in the sky-blue section accent over a
- *   pale blue band, flanked by 2px rules; a bare band closes the sheet.
- * - 4px vertical accent bars frame the sheet left and right.
- * - Cells: white bg, slate half-alpha 1px borders, condensed bold digits;
- *   crossed = pale red bg + red diagonal slash; winning row = pale sky bg +
- *   sky slash; empty cells take the user's emptyCellColor (dimmed 15% in
- *   dark mode).
- * - A waiting section's label band pulses an inset amber ring (2.4s); the
- *   awaited cell pulses a 3px amber ring (1.6s).
- */
-
 private val sectionLabelIds =
     listOf(R.string.section_label_1, R.string.section_label_2, R.string.section_label_3)
 
+/**
+ * The printed Tân Tân card: three stacked 3×9 sections, each headed by a
+ * label band, in one solid frame. A waiting section's band pulses an amber
+ * ring.
+ */
 @Composable
 fun PlayerCardGrid(
     grid: List<List<Int>>,
@@ -62,14 +56,12 @@ fun PlayerCardGrid(
     onCellClick: (row: Int, col: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LotoTheme.palette
-    // IntrinsicSize.Min lets the framing accent bars match the sheet height.
-    Row(modifier = modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        VerticalAccentBar()
-        Column(modifier = Modifier.weight(1f)) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val digitSize = cardDigitSize(cardWidth = maxWidth, textScale = textScale)
+        CardFrame {
             for ((sectionIdx, startRow) in listOf(0, 3, 6).withIndex()) {
                 SectionLabel(
-                    text = androidx.compose.ui.res.stringResource(sectionLabelIds[sectionIdx]),
+                    text = stringResource(sectionLabelIds[sectionIdx]),
                     waiting = sectionWaiting.getOrNull(sectionIdx) == true,
                     reducedMotion = reducedMotion,
                 )
@@ -82,7 +74,7 @@ fun PlayerCardGrid(
                                 rowComplete = rowComplete.getOrNull(row) == true,
                                 isWaiting = waitingCells.contains(PlayerCard.Cell(row, col)),
                                 emptyCellColor = emptyCellColor,
-                                textScale = textScale,
+                                digitSize = digitSize,
                                 reducedMotion = reducedMotion,
                                 onClick = { onCellClick(row, col) },
                                 modifier = Modifier.weight(1f),
@@ -91,30 +83,35 @@ fun PlayerCardGrid(
                     }
                 }
             }
-            // Decorative bottom band matching the label bands.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(16.dp)
-                    .background(palette.sectionBandBg),
-            )
         }
-        VerticalAccentBar()
     }
 }
 
+/**
+ * Digits follow the card's width, scaled by the "Cỡ chữ bảng" setting. The
+ * cap keeps two digits inside a cell, which is a ninth of the card.
+ */
+internal fun cardDigitSize(cardWidth: Dp, textScale: Float): Dp =
+    minOf(maxOf(22.dp, cardWidth * 0.06f) * textScale, cardWidth * 0.09f)
+
+/** One solid bar on all four sides of a printed card. */
 @Composable
-private fun VerticalAccentBar() {
-    Box(
-        modifier = Modifier
-            .width(4.dp)
-            .fillMaxHeight()
-            .background(LotoTheme.palette.sectionAccent),
+internal fun CardFrame(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val palette = LotoTheme.palette
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(palette.sectionAccent)
+            .padding(4.dp)
+            .background(palette.background),
+        content = content,
     )
 }
 
 @Composable
-private fun SectionLabel(text: String, waiting: Boolean, reducedMotion: Boolean) {
+internal fun SectionLabel(text: String, waiting: Boolean, reducedMotion: Boolean) {
     val palette = LotoTheme.palette
     // Waiting ring: inset amber ring breathing at 2.4s; static when reduced.
     val ringAlpha: Float = if (waiting && !reducedMotion) {
@@ -141,7 +138,7 @@ private fun SectionLabel(text: String, waiting: Boolean, reducedMotion: Boolean)
             .background(palette.sectionBandBg)
             .then(
                 if (waiting) {
-                    Modifier.border(2.dp, palette.waitingRing.copy(alpha = ringAlpha))
+                    Modifier.border(2.dp, palette.sectionWaitingRing.copy(alpha = ringAlpha))
                 } else {
                     Modifier
                 },

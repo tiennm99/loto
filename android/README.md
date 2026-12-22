@@ -27,7 +27,19 @@ behavior change on the web side needs a matching Kotlin change here.
 | `audio` | Voice catalog (parses the bundled `manifest.json`) + ExoPlayer wrapper with the web's cancellation semantics |
 | `settings` | `Settings` model + DataStore repository — same fields, defaults, and per-field validation as the web store |
 | `state` | Round persistence, the shared master store, and the three ViewModels |
-| `ui` | Compose screens: player board, master panel, settings sheet, theme |
+| `ui` | Compose screens: player board, caller panel and bar, settings sheet, shared controls, theme |
+
+## Page layout
+
+`LotoAppRoot` puts everything in one scrolling column, with the caller bar
+docked under it while a round is live. Windows at least 840dp wide, and phones
+held sideways, get two columns with the bar in the caller column instead
+(`WindowLayout` decides; `StickyArea` keeps the bar or column in view).
+
+Digits on the card, the host board and the tokens are sized from their cell in
+dp and do not follow the system font size, which would push them out of the
+fixed grid. "Cỡ chữ bảng" in the settings is their size control. All other
+text follows the system font size.
 
 ## Audio assets
 

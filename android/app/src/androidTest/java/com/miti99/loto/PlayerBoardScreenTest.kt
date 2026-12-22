@@ -1,10 +1,15 @@
 package com.miti99.loto
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,9 +22,9 @@ import org.junit.runner.RunWith
 
 /**
  * Critical player interactions: generate a card, tap-cross a cell, drive a
- * row to chờ and then to Kinh. Cells are found via their state descriptions
- * ("Số N[, đã đánh dấu][, đang chờ]"); composition order is row-major, so
- * the first five number cells belong to row 0.
+ * row to chờ and then to Kinh. Number cells are checkboxes described as
+ * "Số N" whose state is "đã đánh dấu" or "chưa đánh dấu", plus ", đang chờ";
+ * composition order is row-major, so the first five belong to row 0.
  */
 @RunWith(AndroidJUnit4::class)
 class PlayerBoardScreenTest {
@@ -34,23 +39,36 @@ class PlayerBoardScreenTest {
         val app = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as LotoApplication
         runBlocking { app.settingsRepository.reset() }
-        composeRule.waitForIdle()
+        // The button is disabled until the saved card has been read.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasText("Tạo bảng mới") and isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun numberCells() = composeRule.onAllNodes(
-        SemanticsMatcher("has number-cell state") {
-            it.config.getOrNull(SemanticsProperties.StateDescription)?.startsWith("Số ") == true
+        SemanticsMatcher("is a number cell") {
+            it.config.getOrNull(SemanticsProperties.Role) == Role.Checkbox &&
+                it.config.getOrNull(SemanticsProperties.ContentDescription)
+                    ?.any { text -> text.startsWith("Số ") } == true
+        },
+    )
+
+    private fun cellsInState(state: String) = composeRule.onAllNodes(
+        SemanticsMatcher("cell state contains $state") {
+            it.config.getOrNull(SemanticsProperties.StateDescription)?.contains(state) == true
         },
     )
 
     private fun generateCard() {
         composeRule.onNodeWithText("Tạo bảng mới").performClick()
         composeRule.waitForIdle()
-        // A persisted round from an earlier test raises the confirm dialog.
-        val confirm = composeRule.onAllNodesWithText("Đồng ý").fetchSemanticsNodes()
-        if (confirm.isNotEmpty()) {
-            composeRule.onNodeWithText("Đồng ý").performClick()
-            composeRule.waitForIdle()
+        // A card marked by an earlier test raises the question.
+        val question = composeRule.onAllNodesWithText("Đổi bảng khác?").fetchSemanticsNodes()
+        if (question.isNotEmpty()) composeRule.onNodeWithText("Đổi bảng").performClick()
+        // The card is generated off the main thread.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            cellsInState("chưa đánh dấu").fetchSemanticsNodes().size == 45
         }
     }
 
@@ -65,30 +83,47 @@ class PlayerBoardScreenTest {
         generateCard()
         numberCells()[0].performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodes(
-            SemanticsMatcher("crossed cell") {
-                it.config.getOrNull(SemanticsProperties.StateDescription)
-                    ?.contains("đã đánh dấu") == true
-            },
-        ).assertCountEquals(1)
+        cellsInState("đã đánh dấu").assertCountEquals(1)
+    }
+
+    @Test
+    fun clearingAsksOnlyWhenThereAreMarks() {
+        generateCard()
+        composeRule.onNodeWithText("Xoá đánh dấu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Xoá tất cả đánh dấu?").assertDoesNotExist()
+
+        numberCells()[0].performClick()
+        composeRule.onNodeWithText("Xoá đánh dấu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Xoá tất cả đánh dấu?").assertExists()
+        composeRule.onNodeWithText("Xoá").performClick()
+        composeRule.waitForIdle()
+        cellsInState("đã đánh dấu").assertCountEquals(0)
     }
 
     @Test
     fun completingARowShowsChoThenKinh() {
         generateCard()
-        // First five number cells are row 0's numbers (row-major order).
+        val rowNumbers = (0 until 5).map { i ->
+            numberCells()[i].fetchSemanticsNode()
+                .config[SemanticsProperties.ContentDescription].first().removePrefix("Số ")
+        }
         repeat(4) { i -> numberCells()[i].performClick() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Chờ ", substring = true).assertExists()
+        composeRule.onNodeWithContentDescription("Chờ ${rowNumbers[4]}").assertExists()
+        cellsInState(", đang chờ").assertCountEquals(1)
 
         numberCells()[4].performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Kinh!").assertExists()
-    }
-}
+        composeRule.onNodeWithText("Hàng 1").assertExists()
+        // The numbers to read out: the only ones exposed as text, since the
+        // card describes its cells instead.
+        for (number in rowNumbers) composeRule.onNodeWithText(number).assertExists()
 
-private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.assertCountEquals(
-    expected: Int,
-) = fetchSemanticsNodes().let { nodes ->
-    check(nodes.size == expected) { "expected $expected nodes, found ${nodes.size}" }
+        composeRule.onNodeWithText("Tuyệt vời! 🥳").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Kinh!").assertDoesNotExist()
+    }
 }

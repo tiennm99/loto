@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.getValue
@@ -40,7 +41,7 @@ fun ConfettiOverlay(modifier: Modifier = Modifier) {
             animationSpec = tween(FALL_MS + MAX_DELAY_MS, easing = LinearEasing),
         )
     }
-    Box(modifier = modifier.fillMaxSize().onSizeChanged { size = it }) {
+    Box(modifier = modifier.fillMaxSize().onSizeChanged { size = it }.clearAndSetSemantics {}) {
         val elapsed = clock.value * (FALL_MS + MAX_DELAY_MS)
         for (i in 0 until PARTICLES) {
             // Same deterministic spread the web uses.

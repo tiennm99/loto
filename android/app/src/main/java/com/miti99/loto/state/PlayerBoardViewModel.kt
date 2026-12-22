@@ -8,6 +8,7 @@ import com.miti99.loto.audio.playWaiting
 import com.miti99.loto.game.CardGenerator
 import com.miti99.loto.game.PlayerAutoCross
 import com.miti99.loto.game.PlayerCard
+import com.miti99.loto.game.RowEvents
 import com.miti99.loto.settings.AppMode
 import com.miti99.loto.settings.Settings
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,6 +39,15 @@ data class PlayerUiState(
     val showCongrats: Boolean = false,
     /** 1-based row number shown in the Kinh modal. */
     val congratsRow: Int = 0,
+    /** Every row (1-based) completed by the same change as [congratsRow]. */
+    val completedRows: List<Int> = emptyList(),
+    /** The five numbers of [congratsRow], left to right. */
+    val congratsNumbers: List<Int> = emptyList(),
+    /**
+     * Which of [congratsNumbers] the master has not called: empty = all were
+     * called. Null outside both mode, where the calls are not known here.
+     */
+    val congratsUncalled: List<Int>? = null,
     /** 1 = normal, 2 = confetti celebration. */
     val celebrationTier: Int = 1,
     /**
@@ -54,7 +64,10 @@ data class PlayerUiState(
      * own once that cursor is wrong).
      */
     val loading: Boolean = true,
-)
+) {
+    /** Any cell is marked, so a new card or a clear would lose something. */
+    val hasMarks: Boolean get() = crossed.any { row -> row.any { it } }
+}
 
 /**
  * State and commands for the player board, ported from
@@ -112,8 +125,10 @@ class PlayerBoardViewModel(
     private var grid: List<List<Int>>? = null
     private var crossed: List<List<Boolean>> = emptyList()
     private val manualUnticks = mutableSetOf<Int>()
-    private val celebratedRows = mutableSetOf<Int>()
-    private val notifiedWaitingRows = mutableSetOf<Int>()
+    private var rowTrackers = RowEvents.Trackers()
+
+    // Master round this card last followed in both mode; see syncRound().
+    private var cardRound = UNKNOWN_ROUND_ID
 
     // How many entries of the master's called[] were already replayed.
     // Advances strictly even on no-op passes so a single draw never
@@ -189,16 +204,10 @@ class PlayerBoardViewModel(
             crossed = saved.crossed
             manualUnticks.clear()
             manualUnticks.addAll(saved.manualUnticks)
+            cardRound = saved.cardRound
             // Seed the row trackers so restoring a finished/waiting row does
             // not re-announce it.
-            celebratedRows.clear()
-            notifiedWaitingRows.clear()
-            for (i in saved.grid.indices) {
-                if (PlayerCard.isRowComplete(saved.grid, saved.crossed, i)) celebratedRows.add(i)
-                if (PlayerCard.getWaitingNumber(saved.grid, saved.crossed, i) != null) {
-                    notifiedWaitingRows.add(i)
-                }
-            }
+            rowTrackers = RowEvents.alreadyAnnounced(saved.grid, saved.crossed)
         }
         restoreDone = true
         publishLoading()
@@ -224,15 +233,17 @@ class PlayerBoardViewModel(
             val hadUnticks = manualUnticks.isNotEmpty()
             manualUnticks.clear()
             if (settings.mode == AppMode.BOTH && grid != null) {
-                crossed = grid!!.map { row -> row.map { false } }
-                lastHandledIndex = 0
-                celebratedRows.clear()
-                notifiedWaitingRows.clear()
-                persist()
-                publish()
+                clearForRound(master.roundId)
             } else if (hadUnticks) {
                 persist()
             }
+        }
+        syncRound(master.roundId)
+        // The card is off screen in master mode. Rewind instead of skipping
+        // ahead, so returning to both mode replays every call of the round.
+        if (settings.mode == AppMode.MASTER) {
+            lastHandledIndex = 0
+            return
         }
         val result = PlayerAutoCross.applyMasterCalls(
             grid = grid,
@@ -249,6 +260,39 @@ class PlayerBoardViewModel(
             detectRowEvents()
             publish()
         }
+    }
+
+    /**
+     * In both mode the card follows the master's round. A round that changed
+     * while the card was not following (new round in master mode, or with
+     * nothing drawn yet) leaves marks that would complete rows on numbers
+     * never called, so the card is cleared before the calls are replayed.
+     * A card that never followed a round just adopts the current one: its
+     * marks may come from an outside caller. Unknown ids, from data saved
+     * without one, change nothing.
+     */
+    private fun syncRound(roundId: Long) {
+        if (settings.mode != AppMode.BOTH || grid == null) return
+        if (roundId == UNKNOWN_ROUND_ID || roundId == cardRound) return
+        if (cardRound == UNKNOWN_ROUND_ID) {
+            cardRound = roundId
+            persist()
+        } else {
+            clearForRound(roundId)
+        }
+    }
+
+    /** Empty the card for round [roundId]; the caller replays its calls. */
+    private fun clearForRound(roundId: Long) {
+        val g = grid ?: return
+        crossed = g.map { row -> row.map { false } }
+        manualUnticks.clear()
+        rowTrackers = RowEvents.Trackers()
+        lastHandledIndex = 0
+        cardRound = roundId
+        dismissToast()
+        persist()
+        publish()
     }
 
     /**
@@ -298,13 +342,13 @@ class PlayerBoardViewModel(
             )
             newCrossed = result.crossed
             lastHandledIndex = result.lastHandledIndex
+            cardRound = masterStore.state.value.roundId
         } else {
             lastHandledIndex = masterStore.state.value.called.size
         }
         grid = newGrid
         crossed = newCrossed
-        celebratedRows.clear()
-        notifiedWaitingRows.clear()
+        rowTrackers = RowEvents.Trackers()
         dismissToast()
         persist()
         publish(showCongrats = false)
@@ -336,16 +380,17 @@ class PlayerBoardViewModel(
             )
             cleared = result.crossed
             lastHandledIndex = result.lastHandledIndex
+            cardRound = masterStore.state.value.roundId
         } else {
             lastHandledIndex = masterStore.state.value.called.size
         }
         crossed = cleared
-        celebratedRows.clear()
-        notifiedWaitingRows.clear()
+        // The row trackers stay: a row that was already announced and that
+        // the replay completes again is not a new Kinh.
         dismissToast()
         persist()
         publish(showCongrats = false)
-        // See generate(): the clear-replay can immediately re-complete rows.
+        // The replay can complete a row that a manual untick had held back.
         detectRowEvents()
     }
 
@@ -384,55 +429,56 @@ class PlayerBoardViewModel(
     }
 
     /**
-     * Detect newly completed and newly waiting rows, mirroring the web's
-     * two-pass $effect: at most one Kinh modal per change, then toast +
-     * voice for each newly waiting row.
+     * Turn the current marks into row events (see [RowEvents]): at most one
+     * Kinh modal, a toast for each newly waiting row (the last one stays),
+     * and at most one voice clip, where Kinh wins over Chờ.
      */
     private fun detectRowEvents() {
         val g = grid ?: return
         if (crossed.isEmpty()) return
         val s = settings
+        val bothMode = s.mode == AppMode.BOTH
         // The master takes over announcer duties in both mode, so its voice
         // flag also drives Chờ/Kinh. Solo players keep their own flag.
-        val announce = s.voiceEnabledPlayer || (s.voiceEnabledMaster && s.mode == AppMode.BOTH)
+        val announce = s.voiceEnabledPlayer || (s.voiceEnabledMaster && bothMode)
 
-        // Pass 1: at most one bingo popup per change.
-        for (i in g.indices) {
-            if (i in celebratedRows || !PlayerCard.isRowComplete(g, crossed, i)) continue
-            celebratedRows.add(i)
-            notifiedWaitingRows.add(i)
-            // Tier 2 confetti: 2nd bingo, OR 1st bingo while another row is
-            // one cell away — the old "3+ bingos" threshold rarely fired on
-            // a 9-row card, leaving most wins under-celebrated.
-            val hasActiveCho = g.indices.any { r ->
-                r !in celebratedRows && PlayerCard.getWaitingNumber(g, crossed, r) != null
-            }
-            val tier = if (celebratedRows.size >= 2 || hasActiveCho) 2 else 1
+        val events = RowEvents.detect(g, crossed, rowTrackers)
+        rowTrackers = events.trackers
+
+        if (events.completed.isNotEmpty() && events.newlyWaiting.isEmpty()) {
+            // The number the toast asked for has most likely just come.
+            dismissToast()
+        }
+        events.kinhRow?.let { row ->
+            val numbers = g[row].filter { it > 0 }
             _uiState.value = _uiState.value.copy(
                 showCongrats = true,
-                congratsRow = i + 1,
-                celebrationTier = tier,
+                congratsRow = row + 1,
+                completedRows = events.completed.map { it + 1 },
+                congratsNumbers = numbers,
+                congratsUncalled = if (bothMode) {
+                    numbers - masterStore.state.value.called.toSet()
+                } else {
+                    null
+                },
+                celebrationTier = events.celebrationTier,
             )
-            if (announce) voicePlayer.playBingo()
-            break
+            // The caller checks the claim now; numbers called meanwhile would
+            // be missed behind the dialog.
+            if (bothMode) masterStore.requestAutoCallStop()
         }
+        events.newlyWaiting.forEach { showWaitingToast(it.number) }
 
-        // Pass 2: update waiting state for every non-celebrated row.
-        for (i in g.indices) {
-            if (i in celebratedRows) continue
-            val waitNum = PlayerCard.getWaitingNumber(g, crossed, i)
-            if (waitNum != null && i !in notifiedWaitingRows) {
-                notifiedWaitingRows.add(i)
-                showWaitingToast(waitNum)
-                if (announce) {
-                    voicePlayer.playWaiting(
-                        waitNum,
-                        voiceWaitingNumber = s.voiceWaitingNumber,
-                        modeIsBoth = s.mode == AppMode.BOTH,
-                    )
-                }
-            } else if (waitNum == null && i in notifiedWaitingRows) {
-                notifiedWaitingRows.remove(i)
+        if (!announce) return
+        if (events.kinhRow != null) {
+            voicePlayer.playBingo()
+        } else {
+            events.newlyWaiting.lastOrNull()?.let {
+                voicePlayer.playWaiting(
+                    it.number,
+                    voiceWaitingNumber = s.voiceWaitingNumber,
+                    modeIsBoth = bothMode,
+                )
             }
         }
     }
@@ -448,7 +494,7 @@ class PlayerBoardViewModel(
 
     private fun persist() {
         val g = grid ?: return
-        val snapshot = PlayerRoundState(g, crossed, manualUnticks.toSet())
+        val snapshot = PlayerRoundState(g, crossed, manualUnticks.toSet(), cardRound)
         viewModelScope.launch { repository.savePlayerState(snapshot) }
     }
 
@@ -489,7 +535,10 @@ class PlayerBoardViewModel(
             rowComplete = rowComplete,
             waitingCells = waitingCells,
             sectionWaiting = sectionWaiting,
-            showCongrats = showCongrats ?: _uiState.value.showCongrats,
+            // The dialog congratulates one row, so it goes once that row is
+            // no longer complete.
+            showCongrats = (showCongrats ?: _uiState.value.showCongrats) &&
+                rowComplete.getOrElse(_uiState.value.congratsRow - 1) { false },
             loading = loading ?: _uiState.value.loading,
         )
     }

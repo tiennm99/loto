@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.miti99.loto.game.CardGenerator
 import java.io.IOException
@@ -14,17 +15,24 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Round id of a round saved without one, or of no round at all. */
+const val UNKNOWN_ROUND_ID = 0L
+
 /** The player's persisted round: card, marks, and explicit unticks. */
 data class PlayerRoundState(
     val grid: List<List<Int>>,
     val crossed: List<List<Boolean>>,
     val manualUnticks: Set<Int>,
+    /** [MasterRoundState.roundId] the card last followed in both mode. */
+    val cardRound: Long = UNKNOWN_ROUND_ID,
 )
 
 /** The master's persisted round: draw history and the rest of the deck. */
 data class MasterRoundState(
     val called: List<Int>,
     val remaining: List<Int>,
+    /** Identifies one round from "Ván mới" to the next. */
+    val roundId: Long = UNKNOWN_ROUND_ID,
 )
 
 /**
@@ -46,8 +54,10 @@ class GameStateRepository(
         val PLAYER_GRID = stringPreferencesKey("player_grid")
         val PLAYER_CROSSED = stringPreferencesKey("player_crossed")
         val PLAYER_MANUAL_UNTICKS = stringPreferencesKey("player_manual_unticks")
+        val PLAYER_CARD_ROUND = longPreferencesKey("player_card_round")
         val MASTER_CALLED = stringPreferencesKey("master_called")
         val MASTER_REMAINING = stringPreferencesKey("master_remaining")
+        val MASTER_ROUND_ID = longPreferencesKey("master_round_id")
     }
 
     private val cells = CardGenerator.NUM_ROWS * CardGenerator.NUM_COLS
@@ -58,7 +68,7 @@ class GameStateRepository(
         val crossed = parseCrossed(prefs[Keys.PLAYER_CROSSED])
             ?: grid.map { row -> row.map { false } }
         val unticks = parseNumberList(prefs[Keys.PLAYER_MANUAL_UNTICKS])?.toSet() ?: emptySet()
-        return PlayerRoundState(grid, crossed, unticks)
+        return PlayerRoundState(grid, crossed, unticks, parseRoundId(prefs[Keys.PLAYER_CARD_ROUND]))
     }
 
     suspend fun savePlayerState(state: PlayerRoundState) {
@@ -67,6 +77,7 @@ class GameStateRepository(
             prefs[Keys.PLAYER_CROSSED] =
                 state.crossed.flatten().joinToString("") { if (it) "1" else "0" }
             prefs[Keys.PLAYER_MANUAL_UNTICKS] = state.manualUnticks.sorted().joinToString(",")
+            prefs[Keys.PLAYER_CARD_ROUND] = state.cardRound
         }
     }
 
@@ -80,13 +91,14 @@ class GameStateRepository(
         // short deck, which PlayerAutoCross would then cross twice (or
         // never) on different cells.
         if (!isCompleteDeckPartition(called, remaining)) return null
-        return MasterRoundState(called, remaining)
+        return MasterRoundState(called, remaining, parseRoundId(prefs[Keys.MASTER_ROUND_ID]))
     }
 
     suspend fun saveMasterState(state: MasterRoundState) {
         write { prefs ->
             prefs[Keys.MASTER_CALLED] = state.called.joinToString(",")
             prefs[Keys.MASTER_REMAINING] = state.remaining.joinToString(",")
+            prefs[Keys.MASTER_ROUND_ID] = state.roundId
         }
     }
 
@@ -109,6 +121,9 @@ class GameStateRepository(
             Log.w(TAG, "Failed to persist game state; change was not saved", e)
         }
     }
+
+    /** Rounds saved without an id, or with an impossible one, load as unknown. */
+    private fun parseRoundId(raw: Long?): Long = raw?.takeIf { it > 0 } ?: UNKNOWN_ROUND_ID
 
     /** 81 comma-separated ints, row-major; cell values 0 (empty) or 1..90. */
     private fun parseGrid(raw: String?): List<List<Int>>? {

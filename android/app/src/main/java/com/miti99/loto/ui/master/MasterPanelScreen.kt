@@ -1,342 +1,233 @@
 package com.miti99.loto.ui.master
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.miti99.loto.R
+import com.miti99.loto.settings.AppMode
 import com.miti99.loto.settings.Settings
 import com.miti99.loto.state.MasterPanelViewModel
-import com.miti99.loto.ui.player.ConfirmDialog
+import com.miti99.loto.ui.PageScroll
+import com.miti99.loto.ui.WindowLayout
+import com.miti99.loto.ui.common.ButtonTone
+import com.miti99.loto.ui.common.ConfirmDialog
+import com.miti99.loto.ui.common.LotoButton
 import com.miti99.loto.ui.rememberReducedMotion
-import com.miti99.loto.ui.theme.CondensedNumberFont
+import com.miti99.loto.ui.rememberStickyArea
 import com.miti99.loto.ui.theme.LotoTheme
 import com.miti99.loto.ui.toComposeColor
 
 /**
- * The host (quản trò) surface, ported from `MasterPanel.svelte`: controls,
- * countdown, current-number hero, called history in draw order, and the
- * 11×9 ones-digit tracking board (or the ghost empty state).
+ * The host (quản trò) surface: heading, latest number, recent draws and the
+ * 11×9 tracking board (or the empty state). On narrow windows the page docks
+ * [CallerBar] to the bottom edge; on wide ones it is composed here, stuck to
+ * the top of the caller column.
+ *
+ * @param confirmingNewGame owned by the page, which holds auto-call back
+ *   while the question is open.
+ * @param held something covers the page, so auto-call is waiting.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MasterPanelScreen(
     viewModel: MasterPanelViewModel,
     settings: Settings,
+    layout: WindowLayout,
+    page: PageScroll,
+    held: Boolean,
+    confirmingNewGame: Boolean,
+    onConfirmingNewGameChange: (Boolean) -> Unit,
+    onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LotoTheme.palette
     val master by viewModel.masterState.collectAsState()
     val loading by viewModel.loading.collectAsState()
-    val autoRunning by viewModel.autoRunning.collectAsState()
     val tickKey by viewModel.tickKey.collectAsState()
     val reducedMotion = rememberReducedMotion()
-    var confirmNewGame by remember { mutableStateOf(false) }
 
-    val hasGame = master.called.isNotEmpty() || master.remaining.isNotEmpty()
-    val lastCalled = master.called.lastOrNull()
+    val isLive = master.remaining.isNotEmpty()
+    val hasGame = isLive || master.called.isNotEmpty()
+    // Two columns of its own. In both mode the page already puts this panel
+    // in a column, so it keeps the stacked layout there.
+    val split = settings.mode == AppMode.MASTER && hasGame && layout.wide
+    val sticky = rememberStickyArea(page)
     val heroRequester = remember { BringIntoViewRequester() }
 
-    // Keep the hero visible on each draw, including in `both` mode: web
-    // parity confirmed against MasterPanel.svelte's `handleDrawNext`, which
-    // sets `scrollOnNextDraw = true` unconditionally for both the manual
-    // draw button and the auto-call interval, regardless of `settings.mode`.
+    // Host-only mode: bring the hero back on each draw; nothing moves when it
+    // is already visible. In both mode the page never scrolls on a draw,
+    // because the host may be marking their own card and the caller bar shows
+    // the number. The split layout keeps the hero on screen by itself.
+    val firstTickKey = remember { tickKey }
+    val scrollOnDraw = settings.mode == AppMode.MASTER && !split
     LaunchedEffect(tickKey) {
-        if (tickKey > 0 && lastCalled != null) heroRequester.bringIntoView()
+        if (scrollOnDraw && tickKey != firstTickKey) heroRequester.bringIntoView()
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        // Controls
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-        ) {
-            PillButton(
-                text = stringResource(R.string.master_new_game),
-                container = palette.masterNewGame,
-                // Gated on loading (H1): while the startup restore is still
-                // resolving, `hasGame` reads false regardless of what is
-                // actually persisted, so an early tap would call newGame()
-                // with no confirmation and race the restore.
-                enabled = !loading,
-                onClick = { if (hasGame) confirmNewGame = true else viewModel.newGame() },
-            )
-            if (hasGame && master.remaining.isNotEmpty()) {
-                if (settings.autoCallEnabled) {
-                    PillButton(
-                        text = stringResource(
-                            if (autoRunning) R.string.master_auto_stop
-                            else R.string.master_auto_start,
-                        ),
-                        container = if (autoRunning) palette.masterStop else palette.masterDraw,
-                        onClick = { viewModel.toggleAuto() },
-                    )
-                } else {
-                    PillButton(
-                        text = stringResource(R.string.master_draw),
-                        container = palette.masterDraw,
-                        onClick = { viewModel.drawNext() },
-                    )
-                }
-            }
-        }
-
-        if (settings.autoCallEnabled && hasGame && master.remaining.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.master_auto_speed, settings.autoCallSpeed),
-                color = palette.subtitle,
-                fontSize = 14.sp,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-
-        if (autoRunning && master.remaining.isNotEmpty()) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            ) {
-                AutoCountdown(
-                    running = autoRunning,
-                    durationSeconds = settings.autoCallSpeed,
-                    tickKey = tickKey,
-                    reducedMotion = reducedMotion,
-                )
-            }
-        }
-
-        // Current-number hero
-        if (lastCalled != null) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 20.dp)
-                    .bringIntoViewRequester(heroRequester),
-            ) {
-                Text(
-                    text = stringResource(R.string.master_last_called).uppercase(),
-                    color = palette.subtitle,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.2.em,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(144.dp)
-                        .clip(CircleShape)
-                        .background(palette.tokenBg)
-                        .border(7.dp, palette.tokenBorder, CircleShape),
-                ) {
-                    Text(
-                        text = lastCalled.toString(),
-                        color = palette.tokenText,
-                        fontFamily = CondensedNumberFont,
-                        fontSize = 64.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                }
-                Text(
-                    text = stringResource(
-                        R.string.master_called_count,
-                        master.called.size,
-                        master.remaining.size,
-                    ),
-                    color = palette.subtitle,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-            }
-        }
-
-        // Called history (draw order)
-        if (master.called.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.master_call_order),
-                color = palette.subtitle,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
-            ) {
-                for (num in master.called) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(palette.tokenBg)
-                            .border(2.dp, palette.tokenBorder, CircleShape),
-                    ) {
-                        Text(
-                            text = num.toString(),
-                            color = palette.tokenText,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Black,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (hasGame) {
-            MasterBoard(
+    val heading: @Composable () -> Unit = {
+        PanelHeading(
+            isLive = isLive,
+            // While the startup restore is still resolving, a saved round
+            // reads as "no game", so an early tap would replace it unasked.
+            enabled = !loading,
+            onNewGame = {
+                if (master.called.isNotEmpty()) onConfirmingNewGameChange(true)
+                else viewModel.newGame()
+            },
+        )
+    }
+    val hero: @Composable (Dp, Boolean) -> Unit = { diameter, stacked ->
+        CallerHero(
+            number = master.called.lastOrNull(),
+            calledCount = master.called.size,
+            remainingCount = master.remaining.size,
+            autoSpeed = settings.autoCallSpeed.takeIf { settings.autoCallEnabled },
+            drawKey = tickKey,
+            diameter = diameter,
+            stacked = stacked,
+            reducedMotion = reducedMotion,
+            modifier = Modifier
+                .padding(top = if (layout.wide) 8.dp else 0.dp, bottom = 16.dp)
+                .bringIntoViewRequester(heroRequester),
+        )
+        RecentDraws(called = master.called, modifier = Modifier.padding(bottom = 16.dp))
+    }
+    val board: @Composable (Modifier) -> Unit = { boardModifier ->
+        Column(modifier = boardModifier.fillMaxWidth()) {
+            CallerBoard(
                 called = master.called,
-                lastCalled = lastCalled,
                 emptyCellColor = settings.emptyCellColor.toComposeColor(),
                 textScale = settings.boardTextScale,
             )
-        } else {
-            MasterEmptyState()
+            if (master.called.isNotEmpty()) {
+                CallerHistory(master.called, modifier = Modifier.padding(top = 12.dp))
+            }
         }
     }
 
-    if (confirmNewGame) {
-        ConfirmDialog(
-            message = stringResource(R.string.master_confirm_new_game),
-            onConfirm = {
-                confirmNewGame = false
-                viewModel.newGame()
-            },
-            onDismiss = { confirmNewGame = false },
-        )
-    }
-}
-
-@Composable
-private fun PillButton(
-    text: String,
-    container: Color,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(50),
-        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = Color.White),
-    ) {
-        Text(
-            text = text,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 17.sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
-    }
-}
-
-/** 11×9 ones-digit tracking board. Called numbers get the cream/sky token; the last draw wears a red ring. */
-@Composable
-private fun MasterBoard(
-    called: List<Int>,
-    lastCalled: Int?,
-    emptyCellColor: Color,
-    textScale: Float,
-) {
-    val palette = LotoTheme.palette
-    // number -> 1-based draw order for the corner badges.
-    val callOrder = remember(called) { called.withIndex().associate { (i, n) -> n to i + 1 } }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, palette.boardCellBorder, RoundedCornerShape(16.dp))
-            .background(palette.boardBg),
-    ) {
-        for (row in MasterBoardLayout.BOARD) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                for (num in row) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                            .background(if (num > 0) palette.boardBg else emptyCellColor)
-                            .border(0.5.dp, palette.boardCellBorder),
-                    ) {
-                        if (num > 0) {
-                            val order = callOrder[num]
-                            val isCalled = order != null
-                            val isLast = isCalled && num == lastCalled
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxSize(0.82f)
-                                    .scale(if (isLast) 1.1f else 1f)
-                                    .clip(CircleShape)
-                                    .background(if (isCalled) palette.tokenBg else palette.tokenUncalledBg)
-                                    .border(
-                                        width = if (isLast) 3.dp else 2.dp,
-                                        color = when {
-                                            isLast -> palette.lastCalledRing
-                                            isCalled -> palette.tokenBorder
-                                            else -> palette.tokenUncalledBorder
-                                        },
-                                        shape = CircleShape,
-                                    ),
-                            ) {
-                                Text(
-                                    text = num.toString(),
-                                    color = if (isCalled) palette.tokenText else palette.tokenUncalledText,
-                                    fontSize = (14 * textScale).sp,
-                                    fontWeight = FontWeight.Black,
-                                    maxLines = 1,
-                                )
-                            }
-                            if (isCalled) {
-                                Text(
-                                    text = order.toString(),
-                                    color = palette.subtitle,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 1.dp, end = 2.dp),
-                                )
-                            }
-                        }
-                    }
+    if (split) {
+        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val controlsWidth = maxOf(300.dp, (maxWidth - layout.columnGap) * 5 / 12)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(layout.columnGap),
+                modifier = sticky.containerModifier.fillMaxWidth(),
+            ) {
+                Column(modifier = sticky.itemModifier.width(controlsWidth)) {
+                    heading()
+                    if (isLive) CallerBar(viewModel, settings, docked = false, held = held)
+                    hero(splitHeroDiameter(layout, controlsWidth), !layout.landscapePhone)
+                }
+                Box(contentAlignment = Alignment.TopCenter, modifier = Modifier.weight(1f)) {
+                    // Whole board on screen: 180dp is the page header plus a
+                    // small margin, 9/11 the board's proportions. A landscape
+                    // phone is too short for that, so the board fills its
+                    // column and the page scrolls.
+                    board(
+                        if (layout.landscapePhone) Modifier
+                        else Modifier.widthIn(
+                            max = maxOf(480.dp, (layout.contentHeight - 180.dp) * 9 / 11),
+                        ),
+                    )
                 }
             }
         }
+    } else {
+        Column(modifier = modifier.then(sticky.containerModifier).fillMaxWidth()) {
+            heading()
+            if (isLive && layout.wide) {
+                CallerBar(
+                    viewModel,
+                    settings,
+                    docked = false,
+                    held = held,
+                    modifier = sticky.itemModifier,
+                )
+            }
+            if (hasGame) {
+                hero(if (layout.roomy && !layout.landscapePhone) 144.dp else 112.dp, false)
+                board(Modifier)
+            } else if (!loading) {
+                MasterEmptyState(
+                    onOpenPlayer = onOpenPlayer.takeIf { settings.mode == AppMode.MASTER },
+                )
+            }
+        }
+    }
+
+    if (confirmingNewGame) {
+        ConfirmDialog(
+            title = stringResource(R.string.master_new_game_title),
+            body = stringResource(R.string.master_new_game_body, master.called.size),
+            confirmLabel = stringResource(R.string.master_new_game),
+            cancelLabel = stringResource(
+                if (isLive) R.string.master_keep_playing else R.string.dialog_cancel,
+            ),
+            confirmTone = ButtonTone.AMBER,
+            onConfirm = {
+                onConfirmingNewGameChange(false)
+                viewModel.newGame()
+            },
+            onDismiss = { onConfirmingNewGameChange(false) },
+        )
+    }
+}
+
+/** Hero token in the two-column layout; the height term keeps the recent draws on screen. */
+private fun splitHeroDiameter(layout: WindowLayout, controlsWidth: Dp): Dp =
+    if (layout.landscapePhone) {
+        // Beside its text, which needs the other half.
+        minOf(160.dp, controlsWidth / 2)
+    } else {
+        minOf(layout.width * 0.24f, layout.contentHeight - 480.dp).coerceIn(160.dp, 440.dp)
+    }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PanelHeading(isLive: Boolean, enabled: Boolean, onNewGame: () -> Unit) {
+    // Wraps instead of clipping at large font scales.
+    FlowRow(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.master_heading).uppercase(),
+            color = LotoTheme.palette.masterHeading,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.05.em,
+            modifier = Modifier.semantics { heading() },
+        )
+        LotoButton(
+            text = stringResource(R.string.master_new_game),
+            onClick = onNewGame,
+            // Ends the round while one is live, so it steps back then.
+            tone = if (isLive) ButtonTone.OUTLINE_AMBER else ButtonTone.AMBER,
+            enabled = enabled,
+        )
     }
 }
