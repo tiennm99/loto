@@ -111,6 +111,10 @@ file list is in [`docs/codebase-summary.md`](docs/codebase-summary.md), the desi
 - **`#lib/*` imports.** `src/lib` is reached through the `imports` field in
   `package.json` (`import { settings } from "#lib/settings-store.svelte.js"`),
   always with the file extension. `jsconfig.json` extends `$app/tsconfig`.
+- **Two version limits in `package.json`.** `typescript` stays on 6, because
+  `svelte-check` needs an extra content mapper to read Svelte files under
+  TypeScript 7. The `workbox-build` → `glob` override replaces a `glob` 11 that
+  has known advisories; drop it once `workbox-build` asks for a newer one.
 - **Base-path-safe URLs.** Static files go through `asset()` from
   `$app/paths` (no leading `/`: `asset("audio/…")`), so they resolve under
   both `""` and `/loto`.
