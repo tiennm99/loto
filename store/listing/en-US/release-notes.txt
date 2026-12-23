@@ -1,0 +1,8 @@
+- Refreshed look: held upright, the draw button stays at the bottom; earlier draws show below the latest.
+- The host can take back the last number drawn by mistake.
+- Combined mode is offered on the first screen.
+- Host and combined modes use two columns when held sideways.
+- Kinh shows the row's 5 numbers; combined mode lists any not drawn and stops auto-draw.
+- Auto-draw pauses while settings are open.
+- Chờ and Kinh are spoken after the drawn number.
+- The privacy policy is in the app.

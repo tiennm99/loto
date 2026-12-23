@@ -1,0 +1,33 @@
+Want to play lô tô but missing the number set, the cards or someone to call? This app gives you a round of lô tô hội chợ, the Vietnamese fairground cousin of bingo, on a phone or tablet. The app's interface and voices are in Vietnamese.
+
+HOST: THE NUMBER CALLER
+- Draws from 1 to 90 at random, and no number comes up twice in a round.
+- Reads each number aloud in Vietnamese, with a female or a male voice.
+- Tap to draw one number, or let the app draw by itself every 1 to 10 seconds.
+- Drew one by mistake? Take back the last number and it returns to the set.
+- A 90-number board and the draw order help you check a winning row.
+- The screen stays on while the host's round is in progress.
+
+PLAYER: THE LÔ TÔ CARD
+- A card of 9 rows with 5 numbers each, and one button to change it.
+- Tap a cell to mark it, tap again to unmark it.
+- Shows Chờ (waiting) when a row needs one more number, and Kinh when a row is complete.
+- Optional voice for Chờ and Kinh.
+
+BOTH ON ONE DEVICE
+Choose the combined mode on the first screen to call and play on the same device. Drawn numbers are marked for you. On a Kinh, the app shows whether all 5 numbers in that row have been drawn.
+
+EASY TO READ
+- Four sizes for the board numbers, light and dark themes.
+- Choose the colour of the empty cells.
+- Turn the device sideways for a two-column layout in host and combined mode.
+- Labels for screen readers.
+- Your round is saved when you leave the app.
+
+NO NETWORK NEEDED
+The app does not ask for Internet access. The voices are included. No ads, no account, no data collection. The privacy policy can be read inside the app, even offline.
+
+PLAYING TOGETHER
+One device hosts and reads the numbers aloud for everyone. Players use the card on their own device or a paper card. Devices do not connect to each other, so players mark the numbers they hear. The first to complete a row calls Kinh.
+
+For entertainment only. There is no money, no betting and no prize, and the app is not related to any lottery.

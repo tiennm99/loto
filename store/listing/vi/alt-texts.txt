@@ -1,0 +1,50 @@
+graphics/feature-graphic.png
+Bảng lô tô đang chờ số 45, bên cạnh dòng chữ Cả nhà hô Kinh!
+
+screenshots/phone/01-waiting.png
+Bảng lô tô đang chơi, một hàng chỉ còn chờ một số.
+
+screenshots/phone/02-host.png
+Màn hình quản trò với số vừa xổ và số lượng đã xổ.
+
+screenshots/phone/03-kinh.png
+Hộp thoại Kinh hiện năm số của hàng vừa đủ.
+
+screenshots/phone/04-both.png
+Bảng người chơi và nút xổ số trên cùng một máy.
+
+screenshots/phone/05-board.png
+Bảng theo dõi 90 số, các số đã xổ được khoanh tròn.
+
+screenshots/phone/06-auto.png
+Cài đặt tự xổ số với thanh chỉnh tốc độ.
+
+screenshots/phone/07-large-text.png
+Bảng lô tô với cỡ chữ rất lớn.
+
+screenshots/phone/08-dark.png
+Bảng lô tô trong giao diện tối.
+
+screenshots/tablet-10/01-both.png
+Máy tính bảng nằm ngang: bảng lô tô bên trái, quản trò và số vừa xổ 15 bên phải.
+
+screenshots/tablet-10/02-host.png
+Máy tính bảng nằm ngang: số vừa xổ 11 bên trái, bảng theo dõi các số đã xổ bên phải.
+
+screenshots/tablet-10/03-waiting.png
+Bảng lô tô trên máy tính bảng nằm ngang, thông báo đang chờ số 36.
+
+screenshots/tablet-10/04-kinh.png
+Hộp thoại Kinh trên máy tính bảng nằm ngang với năm số 5, 14, 36, 46, 82.
+
+screenshots/tablet-7/01-both.png
+Máy tính bảng đứng: bảng lô tô với các số đã đánh dấu và nút xổ số ở dưới.
+
+screenshots/tablet-7/02-host.png
+Máy tính bảng đứng: số vừa xổ 15, đã xổ 40 trên 90 số và bảng theo dõi.
+
+screenshots/tablet-7/03-waiting.png
+Bảng lô tô trên máy tính bảng đứng, thông báo đang chờ số 37.
+
+screenshots/tablet-7/04-kinh.png
+Hộp thoại Kinh trên máy tính bảng đứng với năm số 6, 13, 37, 42, 60.

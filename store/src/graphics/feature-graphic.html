@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>Feature graphic, 1024x500</title>
+<link rel="stylesheet" href="art.css">
+<style>
+body{width:1024px;height:500px}
+#counter{position:absolute;inset:392px 0 0;background:var(--rose)}
+/* The tight tracking keeps the "!" clear of Play's centred play button. */
+h1{position:absolute;left:96px;top:120px;margin:0;font:italic 800 96px/1.12 "Be Vietnam Pro";letter-spacing:-.03em;color:var(--rose);white-space:nowrap}
+#card{position:absolute;left:530px;top:196px;width:640px;transform:rotate(-4deg);transform-origin:0 100%;border:8px solid var(--card);border-radius:14px;background:#fff;overflow:hidden}
+#head{height:44px;background:#EDF2F7;display:flex;align-items:center;padding:0 18px}
+#head:after{content:"";flex:1;height:3px;background:#5B8FD0}
+#grid{display:grid;grid-template-columns:repeat(9,1fr)}
+#grid b{height:76px;border:1px solid #CBD5E1;font:700 48px/74px "Roboto Condensed";letter-spacing:-.03em;text-align:center;color:#0F172A;position:relative}
+#grid .blank{background:var(--blank);border-color:#8A5BB0}
+#grid .marked{background:#FEF2F2;color:#B91C1C}
+#grid svg{position:absolute;inset:0;width:100%;height:100%}
+#grid .awaited{background:#FEF3C7;box-shadow:inset 0 0 0 6px var(--amber)}
+#token{position:absolute;left:750px;top:78px;width:156px;height:156px;border-radius:50%;background:#FDE68A;border:10px solid #0284C7;font:700 98px/134px "Roboto Condensed";letter-spacing:-.03em;text-align:center;color:var(--sky);transform:rotate(8deg)}
+</style>
+<svg id="pennants"></svg>
+<div id="counter"></div>
+<h1>Cả nhà<br>hô Kinh!</h1>
+<div id="card"><div id="head"></div><div id="grid"></div></div>
+<div id="token">45</div>
+<script src="pennants.js"></script>
+<script>
+hangPennants(1024, 52);
+// Row 1 waits for 45. Rows 2 and 3 are the sample card of the app's first screen.
+const rows = [[3,0,21,0,45,0,67,0,82],[0,12,0,34,0,56,0,70,88],[8,17,0,0,48,0,69,78,0]];
+const marked = [3,21,67,82,34,69];
+const slash = '<svg viewBox="0 0 69 76"><path d="M16 64L53 12" stroke="#EF4444" stroke-width="6" stroke-linecap="round"/></svg>';
+document.getElementById("grid").innerHTML = rows.flat().map((n) => {
+  if (!n) return '<b class="blank"></b>';
+  if (marked.includes(n)) return `<b class="marked">${n}${slash}</b>`;
+  return `<b class="${n === 45 ? "awaited" : ""}">${n}</b>`;
+}).join("");
+</script>
+</html>

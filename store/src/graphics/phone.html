@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>Phone screenshots, 1080x1920. Open with #1 to #8</title>
+<link rel="stylesheet" href="art.css">
+<style>
+body{width:1080px;height:1920px}
+#caption{position:absolute;inset:96px 0 auto;height:240px;display:flex;align-items:center;justify-content:center;text-align:center;font:700 76px/1.3 "Be Vietnam Pro";letter-spacing:-.02em;color:var(--slate);white-space:nowrap}
+#panel{position:absolute;top:384px;left:50%;transform:translateX(-50%);border:10px solid var(--card);border-radius:20px;overflow:hidden;background:var(--card)}
+#panel img{display:block;border-radius:10px}
+#panel.close{border-bottom:0;border-radius:20px 20px 0 0}
+#panel.close img{border-radius:10px 10px 0 0}
+#counter{position:absolute;inset:auto 0 0;height:24px;background:var(--rose)}
+em{font-style:normal}
+.rose{color:var(--rose)}.amber{color:var(--amber)}.sky{color:var(--sky)}
+</style>
+<svg id="pennants"></svg>
+<div id="caption"><div></div></div>
+<div id="panel"><img alt=""></div>
+<div id="counter"></div>
+<script src="pennants.js"></script>
+<script>
+// Accents: rose for the player, amber for the host, sky for the draw.
+const shots = [
+  ["01-waiting", "full", "<em class=rose>Còn một số nữa</em><br>là Kinh!"],
+  ["02-host", "close", "<em class=amber>Quản trò</em> xổ số,<br>máy đọc to"],
+  ["03-kinh", "full", "Đủ hàng<br>thì <em class=rose>hô Kinh!</em>"],
+  ["04-both", "full", "<em class=sky>Một máy</em> vẫn chơi được,<br>không cần mạng"],
+  ["05-board", "close", "Số nào đã xổ,<br><em class=amber>nhìn là biết</em>"],
+  ["06-auto", "close", "Tự xổ số,<br><em class=sky>nhanh chậm tuỳ ý</em>"],
+  ["07-large-text", "close", "<em class=rose>Chữ lớn</em>,<br>dễ nhìn cho cả nhà"],
+  ["08-dark", "full", "Chơi tối có<br><em class=rose>giao diện tối</em>"],
+];
+hangPennants(1080, 56);
+const [name, layout, caption] = shots[(Number(location.hash.slice(1)) || 1) - 1];
+document.querySelector("#caption div").innerHTML = caption;
+document.getElementById("panel").className = layout;
+document.querySelector("#panel img").src = `screens/${name}.png`;
+</script>
+</html>

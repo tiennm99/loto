@@ -1,0 +1,33 @@
+Cả nhà muốn chơi lô tô mà thiếu bộ số, thiếu bảng, hay thiếu người đứng kêu? Mở ứng dụng là có một ván lô tô hội chợ ngay trên điện thoại hoặc máy tính bảng.
+
+QUẢN TRÒ: MÁY KÊU SỐ
+- Bốc ngẫu nhiên từ 1 đến 90, không số nào ra hai lần trong một ván.
+- Đọc số bằng tiếng Việt, chọn giọng nữ hoặc giọng nam.
+- Chạm để xổ từng số, hoặc để máy tự xổ, mỗi số cách nhau từ 1 đến 10 giây.
+- Lỡ tay xổ nhầm thì bỏ số vừa xổ, số đó quay lại bộ số để xổ sau.
+- Bảng 90 số và thứ tự đã xổ giúp kiểm tra lại khi có người hô Kinh.
+- Màn hình luôn sáng khi quản trò đang xổ dở ván.
+
+NGƯỜI CHƠI: BẢNG LÔ TÔ
+- Bảng 9 hàng, mỗi hàng 5 số, đổi bảng khác chỉ với một nút.
+- Chạm vào ô để đánh dấu, chạm lần nữa để bỏ.
+- Báo Chờ khi một hàng chỉ còn thiếu một số, báo Kinh khi đủ cả hàng.
+- Có thể bật giọng đọc cho Chờ và Kinh.
+
+CẢ HAI TRÊN MỘT MÁY
+Chọn "Chơi cả hai trên một máy" ngay ở màn hình đầu để vừa kêu số vừa dò bảng. Số vừa xổ được đánh dấu giúp bạn. Khi có Kinh, ứng dụng cho biết 5 số của hàng đó đã xổ đủ hay chưa.
+
+DỄ NHÌN, DỄ DÙNG
+- Bốn cỡ chữ cho bảng số, giao diện sáng và tối.
+- Đổi màu ô trống theo ý thích.
+- Xoay ngang máy, quản trò và chế độ Cả hai có bố cục hai cột.
+- Có nhãn đọc cho trình đọc màn hình.
+- Ván đang chơi được lưu lại khi bạn thoát ra.
+
+KHÔNG CẦN MẠNG
+Ứng dụng không xin quyền truy cập Internet. Giọng đọc có sẵn trong ứng dụng. Không quảng cáo, không tài khoản, không thu thập dữ liệu. Chính sách quyền riêng tư đọc được ngay trong ứng dụng, cả khi không có mạng.
+
+CÁCH CHƠI CÙNG NHAU
+Một máy làm quản trò và đọc số cho mọi người cùng nghe. Người chơi dò trên bảng trong máy của mình hoặc trên bảng giấy. Các máy không kết nối với nhau, nên người chơi tự đánh dấu số nghe được. Ai đủ một hàng trước thì hô Kinh.
+
+Ứng dụng chỉ để giải trí. Không có tiền, không đặt cược, không có giải thưởng và không liên quan đến xổ số kiến thiết.

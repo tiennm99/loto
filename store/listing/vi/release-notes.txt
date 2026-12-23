@@ -1,0 +1,8 @@
+- Giao diện mới: cầm dọc máy, nút xổ số luôn ở cuối màn hình; các số trước đó hiện ngay bên dưới số vừa xổ.
+- Quản trò bỏ được số vừa xổ nếu lỡ tay.
+- Chọn chơi cả hai trên một máy ngay ở màn hình đầu.
+- Quản trò và chế độ Cả hai có hai cột khi xoay ngang máy.
+- Kinh hiện đủ 5 số của hàng; chế độ Cả hai báo số nào chưa xổ và dừng tự xổ.
+- Tự xổ tạm dừng khi mở cài đặt.
+- Chờ và Kinh được đọc sau số vừa xổ.
+- Đọc chính sách quyền riêng tư ngay trong ứng dụng.
