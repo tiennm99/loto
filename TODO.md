@@ -23,22 +23,32 @@ An emulator cannot settle these.
 - [ ] Sideload onto real devices (API 24, 31, 36) and BlueStacks. On API
       24–30 also check the launch splash.
 
-### Play production access (status unrecorded)
+### Google Play production release
 
-12 testers were collected on 2026-08-19, so the 14-day continuous window
-could have closed around 2026-09-02 if opt-ins never dropped below 12.
-Whether the production-access application was filed or granted is not
-recorded here — check Play Console and record the outcome. The
-application asks for tester feedback and the features they exercised, and
-Play may ask for more testing when engagement is thin.
+Production access was applied for on 2026-12-23, after an earlier
+application was answered with "requires more testing" on 2026-10-13. Google
+replies by email, usually within 7 days. The new store listing, target age
+(16 and over), privacy policy URL and content rating (playable bingo, no
+cash rewards) went in for review the same day. 0.3.0 is on the closed track.
 
-- [ ] Record the production-access outcome (applied / granted / window
-      reset).
+- [ ] Check in Play Console → Publishing overview that the automatic checks
+      passed and the store changes were approved.
+- [ ] Until Google answers: keep at least 12 testers opted in, ask them to
+      play 0.3.0 with sound on, and write down their feedback with dates.
+      Another application needs it if Google asks for more testing.
+- [ ] When access is granted: finish the device checks above, then promote
+      the tested release to production by hand and choose the countries. The
+      first production release cannot be staged. Paste the notes from
+      `store/listing/<locale>/release-notes.txt`.
+- [ ] Listen to `store/video/promo.mp4` (not in git; `store/README.md` has
+      the build steps), upload it to YouTube as unlisted with ads off, and
+      add the link to the listing.
+- [ ] After release: install from Play on a real device, play a round in
+      airplane mode, and watch Android vitals and reviews for a week.
 
-Delivery is wired: `android-release.yml` uploads to `tracks: alpha`, the
-closed track, so tagged releases reach the testers directly. The listing
-texts and graphics to enter in Play Console are in [`store/`](store). See
-`docs/play-store-publishing.md` → "Closed testing → production access".
+`android-release.yml` uploads tagged releases to `tracks: alpha`, the closed
+track. See `docs/play-store-publishing.md` → "Closed testing → production
+access".
 
 ### PWA install verification (manual, post-deploy)
 
