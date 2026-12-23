@@ -210,7 +210,10 @@ private fun SoundSection(settings: Settings, voices: List<Voice>, viewModel: Set
                 )
                 if (settings.mode == AppMode.BOTH) Hint(R.string.settings_voice_master_hint_both)
             }
-            if (settings.mode != AppMode.MASTER) {
+            // In both mode the host's voice covers Chờ/Kinh, so while it is on
+            // the player's own switch would do nothing.
+            val hostAnnounces = settings.mode == AppMode.BOTH && settings.voiceEnabledMaster
+            if (settings.mode != AppMode.MASTER && !hostAnnounces) {
                 SwitchRow(
                     label = stringResource(R.string.settings_voice_player),
                     checked = settings.voiceEnabledPlayer,

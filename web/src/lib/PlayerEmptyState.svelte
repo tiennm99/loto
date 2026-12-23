@@ -1,16 +1,17 @@
 <script>
   /**
    * First screen before a card exists: a sample of the printed card, the
-   * hint to create one, and a way to the caller for whoever runs the game.
+   * hint to create one, and ways to the caller for whoever runs the game.
    * @module lib/PlayerEmptyState
    */
 
   /**
    * @typedef {Object} Props
-   * @property {(() => void) | null} onopencaller - null hides the caller link
+   * @property {((mode: "master" | "both") => void) | null} onopenmode - null
+   *   hides the links to the modes with a caller
    */
   /** @type {Props} */
-  let { onopencaller } = $props();
+  let { onopenmode } = $props();
 
   /** One section of a valid card: five numbers per row, each in its tens column. */
   const SAMPLE = [
@@ -68,13 +69,22 @@
   <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
     🎫 Chúc cả nhà một ván vui vẻ
   </p>
-  {#if onopencaller}
-    <button
-      type="button"
-      onclick={() => onopencaller()}
-      class="btn btn-outline mt-8 text-[15px] sm:text-base"
-    >
-      Bạn là quản trò? Mở bảng xổ số
-    </button>
+  {#if onopenmode}
+    <div class="mt-8 flex flex-col items-center gap-3">
+      <button
+        type="button"
+        onclick={() => onopenmode("master")}
+        class="btn btn-outline text-[15px] sm:text-base"
+      >
+        Bạn là quản trò? Mở bảng xổ số
+      </button>
+      <button
+        type="button"
+        onclick={() => onopenmode("both")}
+        class="btn btn-outline text-[15px] sm:text-base"
+      >
+        Chơi cả hai trên một máy
+      </button>
+    </div>
   {/if}
 </div>

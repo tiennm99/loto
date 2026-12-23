@@ -352,4 +352,48 @@ class MasterPanelViewModelTest {
     private companion object {
         val DrawDeckSeeded get() = com.miti99.loto.game.DrawDeck(Random(1234))
     }
+
+    @Test
+    fun `undo takes back the last number in silence and stops auto-call`() = runTest(dispatcher) {
+        val env = env(autoSettings)
+        env.masterStore.startNewGame()
+        env.viewModel.toggleAuto()
+        advanceTimeBy(4001)
+        val called = env.masterStore.state.value.called
+        assertEquals(2, called.size)
+
+        env.viewModel.undoLast(called.last())
+        assertEquals(called.dropLast(1), env.masterStore.state.value.called)
+        // The clip of the number is cut off and nothing replaces it.
+        assertNull(env.voice.active)
+        assertEquals(2, env.voice.utterances.size)
+
+        advanceTimeBy(60_000)
+        assertFalse(env.viewModel.autoRunning.value)
+        assertEquals(1, env.masterStore.state.value.called.size)
+    }
+
+    @Test
+    fun `confirming the same undo twice takes back one number`() = runTest(dispatcher) {
+        val env = env(autoSettings)
+        env.masterStore.startNewGame()
+        repeat(3) { env.viewModel.drawNext() }
+        val last = env.masterStore.state.value.called.last()
+        repeat(2) { env.viewModel.undoLast(last) }
+        assertEquals(2, env.masterStore.state.value.called.size)
+    }
+
+    @Test
+    fun `undo after the last number makes the round live again`() = runTest(dispatcher) {
+        val env = env(autoSettings)
+        env.masterStore.startNewGame()
+        repeat(90) { env.viewModel.drawNext() }
+        val last = env.masterStore.state.value.called.last()
+
+        env.viewModel.undoLast(last)
+        assertEquals(listOf(last), env.masterStore.state.value.remaining)
+        env.viewModel.toggleAuto()
+        advanceTimeBy(2001)
+        assertEquals(90, env.masterStore.state.value.called.size)
+    }
 }

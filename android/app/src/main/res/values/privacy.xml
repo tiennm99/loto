@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The privacy policy shown inside the app. It must stay true of the
+         code: stored data (Settings, GameStateRepository), backup rules
+         (res/xml), permissions (manifest) and the links that are opened. -->
+    <string name="privacy_title">Chính sách quyền riêng tư</string>
+    <string name="privacy_meta">Ứng dụng Android: Lô tô (com.miti99.loto)\nNhà phát triển: miti99\nNgày có hiệu lực: 23/12/2026</string>
+
+    <string name="privacy_summary_title">1. Tóm tắt</string>
+    <string name="privacy_summary">Ứng dụng không thu thập, không gửi đi và không chia sẻ dữ liệu cá nhân của bạn. Nhà phát triển không nhận được dữ liệu nào từ ứng dụng.</string>
+
+    <string name="privacy_stored_title">2. Dữ liệu lưu trên thiết bị</string>
+    <string name="privacy_stored">Ứng dụng lưu các lựa chọn cài đặt (chế độ, giao diện, âm thanh, giọng đọc, tốc độ, màu sắc, cỡ chữ) và ván đang chơi (bảng, các ô đã đánh dấu, các số đã xổ và chưa xổ, thời điểm bắt đầu ván) trong bộ nhớ riêng của ứng dụng. Dữ liệu này chỉ dùng để ứng dụng hoạt động.</string>
+
+    <string name="privacy_backup_title">3. Sao lưu của Android</string>
+    <string name="privacy_backup">Nếu bạn bật tính năng sao lưu của Android, hệ điều hành có thể sao lưu phần cài đặt của ứng dụng vào tài khoản sao lưu của bạn. Khi bạn chuyển dữ liệu sang thiết bị mới, phần cài đặt cũng có thể được chuyển theo. Ván đang chơi không được sao lưu hay chuyển đi. Nhà phát triển không truy cập được bản sao lưu này. Bạn có thể tắt sao lưu trong phần cài đặt của thiết bị.</string>
+
+    <string name="privacy_permissions_title">4. Quyền truy cập</string>
+    <string name="privacy_permissions">Ứng dụng chỉ dùng quyền rung để phản hồi khi chạm. Ứng dụng không có quyền truy cập Internet và không dùng vị trí, micro, máy ảnh, danh bạ hay tệp của bạn.</string>
+
+    <string name="privacy_third_parties_title">5. Quảng cáo, phân tích và bên thứ ba</string>
+    <string name="privacy_third_parties">Ứng dụng không có quảng cáo, không có công cụ phân tích hay theo dõi, không có tài khoản và không bán hàng trong ứng dụng. Google Play có thể xử lý dữ liệu khi bạn tải ứng dụng, theo chính sách của Google.</string>
+
+    <string name="privacy_links_title">6. Liên kết ngoài</string>
+    <string name="privacy_links">Khi bạn chạm vào tên tác giả ở cuối màn hình hoặc liên kết ở mục Liên hệ, trình duyệt sẽ mở trang miti99.com hoặc github.com. Các trang đó nằm ngoài ứng dụng và không thuộc phạm vi chính sách này.</string>
+
+    <string name="privacy_retention_title">7. Lưu giữ và xoá dữ liệu</string>
+    <string name="privacy_retention">Dữ liệu ở lại trên thiết bị cho đến khi bạn xoá dữ liệu ứng dụng hoặc gỡ ứng dụng. Bản sao lưu của Android được quản lý trong tài khoản của bạn.</string>
+
+    <string name="privacy_children_title">8. Trẻ em</string>
+    <string name="privacy_children">Ứng dụng không thu thập dữ liệu của bất kỳ ai, kể cả trẻ em.</string>
+
+    <string name="privacy_changes_title">9. Thay đổi</string>
+    <string name="privacy_changes">Nếu chính sách thay đổi, bản mới và ngày có hiệu lực mới sẽ có trong bản cập nhật của ứng dụng.</string>
+
+    <string name="privacy_contact_title">10. Liên hệ</string>
+    <string name="privacy_contact_url" translatable="false">https://github.com/tiennm99/loto/issues</string>
+</resources>

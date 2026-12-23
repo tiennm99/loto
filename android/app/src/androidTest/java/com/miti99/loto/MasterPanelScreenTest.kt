@@ -119,4 +119,25 @@ class MasterPanelScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Bắt đầu").assertExists()
     }
+
+    @Test
+    fun undoAsksThenTakesBackTheLastDraw() {
+        startNewGame()
+        composeRule.onNodeWithText("Bỏ số vừa xổ").assertDoesNotExist()
+        composeRule.onNodeWithText("Xổ số").performClick()
+        composeRule.waitForIdle()
+        val number = app.masterStore.state.value.called.single()
+
+        composeRule.onNodeWithText("Bỏ số vừa xổ").performClick()
+        composeRule.onNodeWithText("Bỏ số $number?").assertExists()
+        composeRule.onNodeWithText("Thôi").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Đã xổ 1/90").assertExists()
+
+        composeRule.onNodeWithText("Bỏ số vừa xổ").performClick()
+        composeRule.onNodeWithText("Bỏ số").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Đã xổ 0/90").assertExists()
+        composeRule.onNodeWithText("Bỏ số vừa xổ").assertDoesNotExist()
+    }
 }

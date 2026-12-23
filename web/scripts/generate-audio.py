@@ -50,9 +50,14 @@ def voice_id(short_name: str) -> str:
     return name.lower()                              # hoai-my
 
 
+# edge-tts names are ASCII; the label shown in the app needs the accents.
+ACCENTED_NAMES = {"Hoai My": "Hoài My"}
+
+
 def display_label(short_name: str, gender: str) -> str:
     given = re.sub(r"Neural$", "", short_name.split("-")[-1])
     given = re.sub(r"(?<!^)(?=[A-Z])", " ", given).strip()
+    given = ACCENTED_NAMES.get(given, given)
     gender_vi = "nữ" if gender.lower() == "female" else "nam"
     return f"{given} ({gender_vi})"
 

@@ -1,16 +1,17 @@
 # System Architecture
 
-A client-only SvelteKit app: one prerendered page, no backend, all state in
-`localStorage`.
+A SvelteKit app without a backend: a client-only game with all state in
+`localStorage`, and a static privacy page.
 
 ## Start-up
 
 ```
 app.html          pre-paint script: dark class, theme-color, empty-cell colour
                   static "Lô tô" splash where the page title will be
++layout.svelte    onMount: remove splash, register the service worker
+(game)/
 +layout.svelte    script: loadSettings(), loadMaster()   (before first render)
-                  onMount: remove splash, register the service worker,
-                           watchActiveTab()
+                  onMount: watchActiveTab()
                   effect: cacheVoice(settings.voice)
 +page.svelte      Bunting, header with SettingsButton,
                   PlayerBoard (unless mode = master),
@@ -19,6 +20,11 @@ app.html          pre-paint script: dark class, theme-color, empty-cell colour
 
 `+layout.js` sets `ssr = false` and `prerender = true`, so storage is available
 when the layout's script runs and the first frame already has the saved mode.
+
+`/privacy` sits outside the `(game)` group and sets `ssr = true`, so its text is
+in the HTML and needs no scripts, and opening it never freezes a round in
+another tab. `src/hooks.server.js` takes the game's title, description and
+splash from `app.html` out of that page while prerendering.
 
 ## State
 
@@ -36,7 +42,9 @@ Settings are validated key by key, a round only as a whole.
 
 `roundId` is the time the round started, 0 when unknown. The card is not
 mounted in "Quản trò" mode and can miss a "Ván mới"; comparing `loto_cardRound`
-with `roundId` reveals that, and the marks are cleared before the replay.
+with `roundId` reveals that, and the marks are cleared before the replay. A card
+made or cleared outside "Cả hai" stores 0, so a later switch to "Cả hai" adopts
+the round and keeps the marks made by hand.
 
 ## A draw
 
@@ -56,8 +64,15 @@ The panels never import each other. The card reads `masterState.called`
 directly and keeps an index of what it has handled, so it can replay the whole
 round after a reload, a new card or a mode change.
 
+"Bỏ số vừa xổ" calls `undoLastCall()`: the number goes back to a random place
+in `remaining`, `roundId` stays, the playing clip is cancelled and auto-call is
+turned off. In "Cả hai" the card sees that a call is gone from the same round
+and unmarks it, without announcing anything; in "Quản trò", where no card is
+mounted, `forgetStoredCall()` does the same on the saved card if it follows this
+round.
+
 Auto-call is an interval in `MasterPanel`. `callerSignals.paused` (set while
-Settings is open) suspends it and a full interval starts on resume;
+Settings is open) or an open confirmation suspends it and a full interval starts on resume;
 `stopAutoCall()` ends it until the host presses "Bắt đầu" again.
 
 ## Voice
@@ -90,7 +105,8 @@ in `vite.config.js`; see the README for why). The manifest is the hand-written
 `static/manifest.webmanifest`.
 
 - **Precached on install**: the app shell, fonts, icons and the default voice's
-  92 clips. Navigations are answered with the precached page.
+  92 clips. `/privacy` is precached too; any other navigation is answered with
+  the game.
 - **Other voices**: `voice-cache.js` fetches all 92 clips, four at a time, when
   the voice is picked and again on start for whatever is missing. It waits for
   a controlling service worker, whose CacheFirst rule stores the clips in
@@ -101,7 +117,8 @@ in `vite.config.js`; see the README for why). The manifest is the hand-written
   page never reloads by itself, which would end a live auto-call.
 
 `npm run verify:pwa` checks the built service worker's wiring and base path,
-and that `index.html` has its placeholders filled and its stylesheet linked.
+that `index.html` has its placeholders filled and its stylesheet linked, and
+that the privacy page is rendered, precached and served at `/privacy`.
 
 ## Base path
 

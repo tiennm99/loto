@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -125,5 +126,31 @@ class MasterStoreTest {
         assertEquals(drawn, announced)
         assertEquals(emptyList<Int>(), calledAtAnnounce)
         assertEquals(listOf(drawn), store.state.value.called)
+    }
+
+    @Test
+    fun `an undone draw is persisted within the same round`() = runTest(dispatcher) {
+        val repository = GameStateRepository(InMemoryDataStore())
+        val store = MasterStore(repository, backgroundScope, DrawDeck(Random(1)))
+        store.startNewGame()
+        val round = store.state.value.roundId
+        val first = store.drawNext()
+        val second = store.drawNext()
+
+        assertEquals(second, store.undoLast())
+        runCurrent()
+        assertEquals(listOf(first), store.state.value.called)
+        assertEquals(round, store.state.value.roundId)
+        // Also proves the saved deck is still a valid one.
+        assertEquals(store.state.value, repository.loadMasterState())
+    }
+
+    @Test
+    fun `undo with nothing drawn publishes and saves nothing`() = runTest(dispatcher) {
+        val repository = GameStateRepository(InMemoryDataStore())
+        val store = MasterStore(repository, backgroundScope, DrawDeck(Random(1)))
+        assertNull(store.undoLast())
+        runCurrent()
+        assertNull(repository.loadMasterState())
     }
 }

@@ -1,5 +1,6 @@
 package com.miti99.loto.ui
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,12 +15,14 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -76,6 +80,7 @@ fun LotoAppRoot(
     masterViewModel: MasterPanelViewModel,
     covered: Boolean,
     onOpenSettings: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onModeChange: (AppMode) -> Unit,
 ) {
     val palette = LotoTheme.palette
@@ -86,7 +91,10 @@ fun LotoAppRoot(
 
     // The host cannot see the numbers behind an overlay, so none are drawn.
     var confirmingNewGame by rememberSaveable { mutableStateOf(false) }
-    val held = covered || confirmingNewGame
+    var confirmingUndo by rememberSaveable { mutableStateOf(false) }
+    // The undo question needs a number to ask about, so it is not open
+    // without one, whatever a restored flag says.
+    val held = covered || confirmingNewGame || (confirmingUndo && master.called.isNotEmpty())
     LaunchedEffect(held) { masterViewModel.setSettingsOpen(held) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(palette.background)) {
@@ -144,6 +152,7 @@ fun LotoAppRoot(
                             settings = settings,
                             layout = layout,
                             onOpenCaller = { onModeChange(AppMode.MASTER) },
+                            onOpenBoth = { onModeChange(AppMode.BOTH) },
                             modifier = modifier,
                         )
                     }
@@ -156,6 +165,8 @@ fun LotoAppRoot(
                             held = held,
                             confirmingNewGame = confirmingNewGame,
                             onConfirmingNewGameChange = { confirmingNewGame = it },
+                            confirmingUndo = confirmingUndo,
+                            onConfirmingUndoChange = { confirmingUndo = it },
                             onOpenPlayer = { onModeChange(AppMode.PLAYER) },
                             modifier = modifier,
                         )
@@ -173,7 +184,7 @@ fun LotoAppRoot(
                             caller(Modifier.padding(top = 40.dp))
                         }
                     }
-                    PageFooter()
+                    PageFooter(onOpenPrivacy)
                 }
             }
             if (showDockedBar) {
@@ -248,7 +259,7 @@ private fun SettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PageFooter() {
+private fun PageFooter(onOpenPrivacy: () -> Unit) {
     val palette = LotoTheme.palette
     val context = LocalContext.current
     Column(
@@ -268,14 +279,23 @@ private fun PageFooter() {
             fontSize = 13.sp,
             modifier = Modifier
                 .padding(top = 8.dp)
-                .clickable {
-                    // Opens the browser; the app itself stays offline-only.
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, "https://miti99.com".toUri()),
-                        )
-                    }
-                },
+                .clickable { openInBrowser(context, "https://miti99.com") },
+        )
+        Text(
+            text = stringResource(R.string.footer_privacy),
+            color = palette.subtitle,
+            fontSize = 13.sp,
+            textDecoration = TextDecoration.Underline,
+            modifier = Modifier
+                .clickable(role = Role.Button, onClick = onOpenPrivacy)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp)
+                .wrapContentHeight(),
         )
     }
+}
+
+/** The page is loaded by the browser; the app itself stays offline-only. */
+internal fun openInBrowser(context: Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
 }

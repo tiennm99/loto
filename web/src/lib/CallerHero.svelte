@@ -108,14 +108,15 @@
   /* Phone held sideways: too short to stack, so the text stays beside. */
   @media (min-width: 40rem) and (max-height: 31.25rem) and (orientation: landscape) {
     .hero.split {
-      --d: 160px;
+      /* The recent draws below still fit a 390px high screen. */
+      --d: 136px;
       gap: 16px;
     }
   }
   @media (min-width: 64rem) and (min-height: 31.26rem) {
     .hero.split {
       /* The height term keeps the recent draws on screen on short laptops. */
-      --d: clamp(160px, min(24vw, 100dvh - 480px), 440px);
+      --d: clamp(160px, min(24vw, 100dvh - 504px), 440px);
       flex-direction: column;
       gap: 12px;
       text-align: center;

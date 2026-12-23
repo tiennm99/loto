@@ -306,4 +306,166 @@ class HostAndPlayerRoundTest {
         table.host.newGame()
         assertFalse(table.player.uiState.value.showCongrats)
     }
+
+    private fun Table.undo() = host.undoLast(store.state.value.called.last())
+
+    @Test
+    fun `undoing a call unmarks it and its Kinh is announced again later`() =
+        runTest(dispatcher) {
+            val table = liveRound(
+                called = firstRow.take(4),
+                next = listOf(firstRow[4]),
+                cardRound = 500,
+                roundId = 500,
+            )
+            table.host.drawNext()
+            table.player.dismissCongrats()
+            table.voice.utterances.clear()
+
+            table.undo()
+            runCurrent()
+            val state = table.player.uiState.value
+            assertEquals(card.map { row -> row.map { it in firstRow.take(4) } }, state.crossed)
+            assertFalse(state.rowComplete[0])
+            assertEquals(1, state.waitingCells.size)
+            assertNull(state.waitingNumber)
+            assertEquals(emptyList<List<String>>(), table.voice.utterances)
+            assertEquals(state.crossed, table.repository.loadPlayerState()?.crossed)
+            // Still the same round, so nothing else was cleared.
+            assertEquals(500L, table.repository.loadPlayerState()?.cardRound)
+
+            table.player.onCellClick(0, card[0].indexOf(firstRow[4]))
+            assertTrue(table.player.uiState.value.showCongrats)
+            assertEquals(listOf(listOf("kinh")), table.voice.utterances)
+        }
+
+    @Test
+    fun `undoing a call that made a row wait takes the Chờ away`() = runTest(dispatcher) {
+        val table = liveRound(called = firstRow.take(3), next = listOf(firstRow[3]))
+        table.host.drawNext()
+        assertEquals(firstRow[4], table.player.uiState.value.waitingNumber)
+        table.undo()
+        assertNull(table.player.uiState.value.waitingNumber)
+        assertTrue(table.player.uiState.value.waitingCells.isEmpty())
+    }
+
+    @Test
+    fun `undoing a call does not mark calls skipped before entering both mode`() =
+        runTest(dispatcher) {
+            val offCard = (1..90).first { it !in card.flatten() }
+            val table = liveRound(
+                called = emptyList(),
+                next = firstRow + offCard,
+                roundId = 500,
+            )
+            table.settings.value = bothMode.copy(mode = AppMode.PLAYER)
+            repeat(5) { table.host.drawNext() }
+            table.settings.value = bothMode
+            table.host.drawNext()
+            table.voice.utterances.clear()
+
+            table.undo()
+            runCurrent()
+            assertEquals(firstRow, table.store.state.value.called)
+            assertFalse(table.player.uiState.value.hasMarks)
+            assertFalse(table.player.uiState.value.showCongrats)
+            assertEquals(emptyList<List<String>>(), table.voice.utterances)
+        }
+
+    @Test
+    fun `an untick of a call undone in master mode goes, also on a card of no round`() =
+        runTest(dispatcher) {
+            val table = liveRound(
+                called = firstRow.take(1),
+                next = emptyList(),
+                roundId = 500,
+            )
+            table.settings.value = bothMode.copy(mode = AppMode.PLAYER)
+            table.player.clearMarks()
+            val col = card[0].indexOf(firstRow[0])
+            repeat(2) { table.player.onCellClick(0, col) }
+            assertEquals(setOf(firstRow[0]), table.repository.loadPlayerState()?.manualUnticks)
+
+            table.settings.value = bothMode.copy(mode = AppMode.MASTER)
+            table.undo()
+            assertEquals(emptySet<Int>(), table.repository.loadPlayerState()?.manualUnticks)
+        }
+
+    @Test
+    fun `undoing the only call keeps marks made by hand`() = runTest(dispatcher) {
+        val table = liveRound(
+            called = emptyList(),
+            next = listOf(firstRow[0]),
+            marked = firstRow.drop(3),
+            roundId = 500,
+        )
+        table.host.drawNext()
+        table.undo()
+        assertEquals(
+            card.map { row -> row.map { it in firstRow.drop(3) } },
+            table.player.uiState.value.crossed,
+        )
+    }
+
+    @Test
+    fun `a number undone and called again is marked again, also after an untick`() =
+        runTest(dispatcher) {
+            val table = liveRound(called = (1..89).filter { it != firstRow[0] }, next = emptyList())
+            // Two numbers are left; draw until the one on the card has come.
+            while (firstRow[0] !in table.store.state.value.called) table.host.drawNext()
+            table.player.dismissCongrats()
+            val col = card[0].indexOf(firstRow[0])
+            table.player.onCellClick(0, col)
+            while (firstRow[0] in table.store.state.value.called) table.undo()
+            assertEquals(emptySet<Int>(), table.repository.loadPlayerState()?.manualUnticks)
+
+            while (firstRow[0] !in table.store.state.value.called) table.host.drawNext()
+            assertTrue(table.player.uiState.value.crossed[0][col])
+        }
+
+    @Test
+    fun `a call undone in master mode is not marked once both mode returns`() =
+        runTest(dispatcher) {
+            val table = liveRound(
+                called = emptyList(),
+                next = firstRow,
+                cardRound = 500,
+                roundId = 500,
+            )
+            repeat(2) { table.host.drawNext() }
+            table.settings.value = bothMode.copy(mode = AppMode.MASTER)
+            table.undo()
+            table.settings.value = bothMode
+            runCurrent()
+            assertEquals(
+                card.map { row -> row.map { it == firstRow[0] } },
+                table.player.uiState.value.crossed,
+            )
+        }
+
+    @Test
+    fun `marks made by hand on a card made outside both mode survive entering it`() =
+        runTest(dispatcher) {
+            val playerMode = bothMode.copy(mode = AppMode.PLAYER)
+            for (makeBlank in listOf(PlayerBoardViewModel::generate, PlayerBoardViewModel::clearMarks)) {
+                val table = liveRound(called = emptyList(), next = emptyList(), cardRound = 400, roundId = 400)
+                table.settings.value = playerMode
+                makeBlank(table.player)
+                runCurrent()
+                assertEquals(UNKNOWN_ROUND_ID, table.repository.loadPlayerState()?.cardRound)
+
+                table.settings.value = bothMode.copy(mode = AppMode.MASTER)
+                table.host.newGame()
+                table.settings.value = playerMode
+                val grid = table.player.uiState.value.grid!!
+                for (col in 0..8) table.player.onCellClick(1, col)
+                val marked = table.player.uiState.value.crossed
+                assertEquals(5, marked.flatten().count { it })
+
+                table.settings.value = bothMode
+                runCurrent()
+                assertEquals(grid, table.player.uiState.value.grid)
+                assertEquals(marked, table.player.uiState.value.crossed)
+            }
+        }
 }

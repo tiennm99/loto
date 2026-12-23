@@ -27,16 +27,16 @@
 
   // Office "Standard Colors" palette (10 swatches). Default is Purple — index 9.
   const PRESETS = /** @type {const} */ ([
-    "#C00000", // Dark Red
-    "#FF0000", // Red
-    "#FFC000", // Orange
-    "#FFFF00", // Yellow
-    "#92D050", // Light Green
-    "#00B050", // Green
-    "#00B0F0", // Light Blue
-    "#0070C0", // Blue
-    "#002060", // Dark Blue
-    "#7030A0", // Purple (default)
+    ["#C00000", "Đỏ đậm"],
+    ["#FF0000", "Đỏ"],
+    ["#FFC000", "Cam"],
+    ["#FFFF00", "Vàng"],
+    ["#92D050", "Xanh lá nhạt"],
+    ["#00B050", "Xanh lá"],
+    ["#00B0F0", "Xanh dương nhạt"],
+    ["#0070C0", "Xanh dương"],
+    ["#002060", "Xanh đậm"],
+    ["#7030A0", "Tím"],
   ]);
 
   const THEMES = /** @type {const} */ ([
@@ -348,12 +348,14 @@
                 {/if}
               {/if}
 
-              {#if settings.mode !== "master"}
+              <!-- In "both" mode the caller's switch covers Chờ/Kinh too, so
+                   this one would have no effect while that is on. -->
+              {#if settings.mode === "player" || (settings.mode === "both" && !settings.voiceEnabledMaster)}
                 {@render switchRow("Báo Chờ / Kinh", settings.voiceEnabledPlayer, toggleVoicePlayer)}
                 {#if settings.voiceEnabledPlayer && settings.mode !== "both"}
                   {@render switchRow("Đọc thêm số đang chờ", settings.voiceWaitingNumber, toggleVoiceWaitingNumber)}
                   <p class={HINT}>
-                    Tắt: chỉ nói "Chờ". Bật: nói "Chờ {`{số}`}".
+                    Tắt: chỉ nói "Chờ". Bật: nói cả số, ví dụ "Chờ 42".
                   </p>
                 {/if}
               {/if}
@@ -426,13 +428,13 @@
             <legend class={LEGEND}>Màu ô trống</legend>
             <p class="mb-2 text-sm text-slate-600 dark:text-slate-300">Mẫu sẵn</p>
             <div class="grid grid-cols-5 gap-2">
-              {#each PRESETS as hex (hex)}
+              {#each PRESETS as [hex, name] (hex)}
                 {const selected = $derived(
                   settings.emptyCellColor.toLowerCase() === hex.toLowerCase(),
                 )}
                 <button
                   type="button"
-                  aria-label="Đặt màu {hex}"
+                  aria-label="Đặt màu {name}"
                   aria-pressed={selected}
                   onclick={() => pickColor(hex)}
                   style:background-color={hex}

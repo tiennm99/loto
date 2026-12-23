@@ -124,6 +124,22 @@ describe("active-tab", () => {
     c2();
   });
 
+  it("a frozen tab that leaves the game and comes back is the active one", async () => {
+    // @ts-expect-error - "?tag" cache-busting import, see the note above.
+    const tabA = await import("./active-tab.svelte.js?returnA");
+    // @ts-expect-error - "?tag" cache-busting import, see the note above.
+    const tabB = await import("./active-tab.svelte.js?returnB");
+    const leave = tabA.watchActiveTab();
+    tabB.watchActiveTab();
+    await deliverBcMessages();
+    expect(tabA.activeTab.inactive).toBe(true);
+    leave();
+    tabA.watchActiveTab();
+    await deliverBcMessages();
+    expect(tabA.activeTab.inactive).toBe(false);
+    expect(tabB.activeTab.inactive).toBe(true);
+  });
+
   it("simultaneous mount with unequal ts: older claim freezes, newer stays active", async () => {
     vi.mocked(Date.now).mockReturnValueOnce(1000);
     // @ts-expect-error - "?tag" cache-busting import, see the note above.

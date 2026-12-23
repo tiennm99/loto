@@ -16,6 +16,13 @@
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
 
+    <!-- Also from Media3, to keep the CPU awake for playback with the screen
+         off. The app is silent then, and ExoVoicePlayer turns that off. The
+         screen is kept on through the window, which needs no permission. -->
+    <uses-permission
+        android:name="android.permission.WAKE_LOCK"
+        tools:node="remove" />
+
     <!-- Mark hardware as optional so emulators (BlueStacks, NoxPlayer, AVDs)
          don't get filtered out on Play. BlueStacks reports `faketouch`
          instead of `touchscreen` and lacks real telephony/GPS hardware. -->

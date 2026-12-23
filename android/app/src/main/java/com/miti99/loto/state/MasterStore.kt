@@ -44,7 +44,7 @@ class MasterStore(
         _autoCallStopRequests.tryEmit(Unit)
     }
 
-    // Set by startNewGame()/drawNext() so a still-in-flight restore() never
+    // Set by every mutation so a still-in-flight restore() never
     // clobbers a round the user already started while the DataStore read was
     // pending (H1: restore races "Ván mới" the same way it races the
     // player's "Tạo bảng mới").
@@ -87,6 +87,18 @@ class MasterStore(
         onDrawn(next)
         publishAndSave(roundId = _state.value.roundId)
         return next
+    }
+
+    /**
+     * Take back the last draw. The round id stays, which is how the player
+     * side tells a shorter history from a new round.
+     * @return the number taken back, or null if nothing is drawn.
+     */
+    fun undoLast(): Int? {
+        val last = deck.undoLast() ?: return null
+        mutatedBeforeRestore = true
+        publishAndSave(roundId = _state.value.roundId)
+        return last
     }
 
     private fun publishAndSave(roundId: Long) {

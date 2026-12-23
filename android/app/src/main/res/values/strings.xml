@@ -16,6 +16,7 @@
     <string name="player_empty_hint_suffix">để bắt đầu chơi</string>
     <string name="player_empty_wish">🎫 Chúc cả nhà một ván vui vẻ</string>
     <string name="player_open_caller">Bạn là quản trò? Mở bảng xổ số</string>
+    <string name="player_open_both">Chơi cả hai trên một máy</string>
     <string name="toast_waiting">Chờ</string>
     <string name="status_waiting">Chờ %1$d</string>
     <string name="status_kinh">Kinh! Hàng %1$s</string>
@@ -35,7 +36,7 @@
     <string name="kinh_read_out">Đọc 5 số này cho quản trò</string>
     <string name="kinh_all_called">Đã xổ đủ 5 số ✓</string>
     <string name="kinh_uncalled">Chưa xổ: %1$s</string>
-    <string name="kinh_shout">Hãy hô to "Kinh!" 🎶</string>
+    <string name="kinh_shout">Hãy hô to \"Kinh!\" 🎶</string>
     <string name="kinh_dismiss">Tuyệt vời! 🥳</string>
 
     <!-- Master panel -->
@@ -55,6 +56,10 @@
     <string name="master_done_title">Hết số!</string>
     <string name="master_done_body">Đã xổ đủ 90 số</string>
     <string name="master_recent">Các số trước đó</string>
+    <string name="master_undo">Bỏ số vừa xổ</string>
+    <string name="master_undo_title">Bỏ số %1$d?</string>
+    <string name="master_undo_body">Số này sẽ quay lại bộ số và có thể xổ lại sau.</string>
+    <string name="master_undo_confirm">Bỏ số</string>
     <string name="master_call_order">Thứ tự đã xổ:</string>
     <string name="master_call_order_count">%1$d số</string>
     <string name="master_cell_called">Số %1$d, đã xổ thứ %2$d</string>
@@ -68,6 +73,7 @@
     <!-- Footer -->
     <string name="footer_inspiration">Lấy cảm hứng từ những buổi họp lớp thiếu bộ lô tô của TN1 (2014–2017)</string>
     <string name="footer_credit">Made by miti99 with ❤️</string>
+    <string name="footer_privacy">Quyền riêng tư</string>
 
     <!-- Shared dialogs -->
     <string name="dialog_cancel">Thôi</string>
@@ -101,12 +107,24 @@
     <string name="settings_voice_master_hint_both">Đọc số đã xổ + báo Chờ/Kinh.</string>
     <string name="settings_voice_player">Báo Chờ / Kinh</string>
     <string name="settings_voice_waiting">Đọc thêm số đang chờ</string>
-    <string name="settings_voice_waiting_hint">Tắt: chỉ nói "Chờ". Bật: nói "Chờ {số}".</string>
+    <string name="settings_voice_waiting_hint">Tắt: chỉ nói \"Chờ\". Bật: nói cả số, ví dụ \"Chờ 42\".</string>
     <string name="settings_voice_picker">Giọng đọc</string>
     <string name="settings_empty_color">Màu ô trống</string>
     <string name="settings_empty_color_custom">Tuỳ chỉnh</string>
     <string name="settings_empty_color_presets">Mẫu sẵn</string>
     <string name="settings_empty_color_pick">Đặt màu %1$s</string>
+    <!-- Preset names, read out through settings_empty_color_pick -->
+    <string name="settings_empty_color_name_dark_red">Đỏ đậm</string>
+    <string name="settings_empty_color_name_red">Đỏ</string>
+    <string name="settings_empty_color_name_orange">Cam</string>
+    <string name="settings_empty_color_name_yellow">Vàng</string>
+    <string name="settings_empty_color_name_light_green">Xanh lá nhạt</string>
+    <string name="settings_empty_color_name_green">Xanh lá</string>
+    <string name="settings_empty_color_name_light_blue">Xanh dương nhạt</string>
+    <string name="settings_empty_color_name_blue">Xanh dương</string>
+    <string name="settings_empty_color_name_dark_blue">Xanh đậm</string>
+    <string name="settings_empty_color_name_purple">Tím</string>
+    <!-- Channels of the custom colour sliders -->
     <string name="settings_empty_color_red">Đỏ</string>
     <string name="settings_empty_color_green">Xanh lá</string>
     <string name="settings_empty_color_blue">Xanh dương</string>

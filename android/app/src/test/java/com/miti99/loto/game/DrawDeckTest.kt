@@ -80,4 +80,52 @@ class DrawDeckTest {
         assertEquals(drawsA, drawsB)
         assertEquals(drawsA, a.called)
     }
+
+    @Test
+    fun `undoLast puts the last draw back into the remaining deck`() {
+        val deck = DrawDeck(Random(7))
+        deck.startNewGame()
+        val first = deck.drawNext()!!
+        val second = deck.drawNext()!!
+        val untouched = deck.remaining
+        assertEquals(second, deck.undoLast())
+        assertEquals(listOf(first), deck.called)
+        assertEquals(89, deck.remaining.size)
+        // The rest of the deck keeps its order.
+        assertEquals(untouched, deck.remaining - second)
+        assertTrue(second in deck.remaining)
+    }
+
+    @Test
+    fun `undoLast puts the number anywhere, both ends included`() {
+        val positions = (0 until 200).map { seed ->
+            val deck = DrawDeck(Random(seed))
+            deck.restore(called = listOf(4), remaining = listOf(1, 2, 3))
+            deck.undoLast()
+            deck.remaining.indexOf(4)
+        }
+        assertEquals(setOf(0, 1, 2, 3), positions.toSet())
+    }
+
+    @Test
+    fun `undoLast after the last number leaves it to be drawn again`() {
+        val deck = DrawDeck()
+        deck.startNewGame()
+        repeat(90) { deck.drawNext() }
+        val last = deck.called.last()
+        assertEquals(last, deck.undoLast())
+        assertEquals(listOf(last), deck.remaining)
+        assertEquals(last, deck.drawNext())
+    }
+
+    @Test
+    fun `undoLast with nothing drawn changes nothing`() {
+        val deck = DrawDeck()
+        assertNull(deck.undoLast())
+        deck.startNewGame()
+        val before = deck.remaining
+        assertNull(deck.undoLast())
+        assertEquals(before, deck.remaining)
+        assertEquals(emptyList<Int>(), deck.called)
+    }
 }

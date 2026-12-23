@@ -132,3 +132,22 @@ export function drawNext() {
   return next;
 }
 
+/**
+ * Take back the last draw. The number returns to a random place in the deck,
+ * so nobody can tell when it will come out again. The round stays the same
+ * one: its id does not change, also when nothing is left in `called`.
+ * @returns {number | null} the number taken back, or null if none was drawn
+ */
+export function undoLastCall() {
+  const { called, remaining } = masterState;
+  if (called.length === 0) return null;
+  const number = called[called.length - 1];
+  const at = Math.floor(Math.random() * (remaining.length + 1));
+  masterState.called = called.slice(0, -1);
+  masterState.remaining = [
+    ...remaining.slice(0, at),
+    number,
+    ...remaining.slice(at),
+  ];
+  return number;
+}

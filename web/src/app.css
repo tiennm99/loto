@@ -247,9 +247,9 @@ body {
 
 /* Falling-confetti burst for the 3rd-and-up bingo of a single card. */
 @keyframes confetti-fall {
-  0%   { transform: translateY(-10vh) rotate(0); opacity: 0; }
+  0%   { transform: translate(0, -10vh) rotate(0); opacity: 0; }
   10%  { opacity: 1; }
-  100% { transform: translateY(110vh) rotate(var(--rot)); opacity: 0.85; }
+  100% { transform: translate(var(--drift), 110vh) rotate(var(--rot)); opacity: 0.85; }
 }
 
 .confetti {
@@ -257,7 +257,8 @@ body {
   top: 0;
   left: var(--x);
   font-size: var(--size, 2rem);
-  animation: confetti-fall 1.6s ease-in var(--delay) forwards;
+  /* `both`: a piece waiting for its delay stays invisible. */
+  animation: confetti-fall var(--duration) ease-in var(--delay) both;
   will-change: transform, opacity;
 }
 

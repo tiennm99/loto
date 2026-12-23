@@ -49,6 +49,7 @@ fun PlayerBoardScreen(
     settings: Settings,
     layout: WindowLayout,
     onOpenCaller: () -> Unit,
+    onOpenBoth: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -103,6 +104,7 @@ fun PlayerBoardScreen(
             PlayerEmptyState(
                 emptyCellColor = emptyCellColor,
                 onOpenCaller = onOpenCaller.takeIf { settings.mode == AppMode.PLAYER },
+                onOpenBoth = onOpenBoth.takeIf { settings.mode == AppMode.PLAYER },
             )
         }
     }

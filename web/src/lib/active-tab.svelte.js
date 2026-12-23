@@ -77,6 +77,9 @@ export function watchActiveTab() {
       bc.postMessage({ type: "claim", id: TAB_ID, ts: myClaimTs });
     }
   };
+  // A frozen tab can leave the game and come back; opening it is a claim, so
+  // it must not stay frozen while the peer gives way.
+  activeTab.inactive = false;
   postClaim();
   return () => {
     if (bc) {

@@ -14,6 +14,11 @@ basePath; `BUILD_PROFILE=gh npm run build` switches to `/loto`.
 Static-file URLs go through `asset()` and route links through `resolve()`
 from `$app/paths`, so they survive either profile without code changes.
 
+The privacy page is built as `privacy.html` and must answer at `/privacy`
+without the extension: the service worker precaches that URL, and a 404 there
+aborts its install. GitHub Pages does this by itself, Firebase through
+`cleanUrls` in `firebase.json`; any other host needs the same.
+
 ## Production Deployment — GitHub Pages
 
 Canonical deploy. Wired via the `deploy-pages` job in
@@ -100,7 +105,7 @@ Generates:
 
 ### Export Settings
 - `adapter-static`, passed to the `sveltekit()` plugin in `vite.config.js`
-- No server-side rendering (SSR disabled via `ssr: false`)
+- No server-side rendering for the game (`ssr = false`); the privacy page is rendered at build time
 - All pages pre-rendered to HTML + JS bundles
 
 ### Asset Hosting

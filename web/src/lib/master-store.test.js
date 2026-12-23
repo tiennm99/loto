@@ -7,6 +7,7 @@ import {
   masterState,
   saveMaster,
   startNewGame,
+  undoLastCall,
 } from "./master-store.svelte.js";
 
 beforeEach(() => {
@@ -52,6 +53,74 @@ describe("master-store", () => {
     expect(drawNext()).toBeNull();
     expect(masterState.called).toHaveLength(90);
     expect(masterState.remaining).toEqual([]);
+  });
+
+  describe("undoLastCall", () => {
+    const full = Array.from({ length: 90 }, (_, i) => i + 1);
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("takes back the last call and keeps the deck complete", () => {
+      startNewGame();
+      const first = drawNext();
+      const second = drawNext();
+      const id = masterState.roundId;
+      expect(undoLastCall()).toBe(second);
+      expect(masterState.called).toEqual([first]);
+      expect(masterState.remaining).toHaveLength(89);
+      expect(
+        [...masterState.called, ...masterState.remaining].sort((a, b) => a - b),
+      ).toEqual(full);
+      expect(masterState.roundId).toBe(id);
+    });
+
+    it.each([
+      [0, [9, 1, 2]],
+      [0.5, [1, 9, 2]],
+      [0.999, [1, 2, 9]],
+    ])("puts the number at a random place (random = %s)", (random, deck) => {
+      masterState.called = [9];
+      masterState.remaining = [1, 2];
+      vi.spyOn(Math, "random").mockReturnValue(random);
+      undoLastCall();
+      expect(masterState.remaining).toEqual(deck);
+    });
+
+    it("does nothing when no number was called", () => {
+      expect(undoLastCall()).toBeNull();
+      startNewGame();
+      const { remaining, roundId } = masterState;
+      expect(undoLastCall()).toBeNull();
+      expect(masterState.remaining).toEqual(remaining);
+      expect(masterState.roundId).toBe(roundId);
+    });
+
+    it("makes a finished round live again", () => {
+      startNewGame();
+      for (let i = 0; i < 90; i++) drawNext();
+      const last = undoLastCall();
+      expect(masterState.called).toHaveLength(89);
+      expect(masterState.remaining).toEqual([last]);
+      expect(drawNext()).toBe(last);
+    });
+
+    it("survives a save + load", () => {
+      startNewGame();
+      drawNext();
+      drawNext();
+      undoLastCall();
+      const { called, remaining, roundId } = masterState;
+      saveMaster();
+      masterState.called = [];
+      masterState.remaining = [];
+      masterState.roundId = 0;
+      loadMaster();
+      expect(masterState.called).toEqual(called);
+      expect(masterState.remaining).toEqual(remaining);
+      expect(masterState.roundId).toBe(roundId);
+    });
   });
 
   it("save + load round-trip preserves state", () => {

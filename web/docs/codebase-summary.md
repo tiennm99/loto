@@ -9,15 +9,18 @@ Paths are relative to `web/`. How the parts work together is in
 |---|---|
 | `src/app.html` | HTML shell: metadata, pre-paint theme script, static splash |
 | `src/routes/+layout.js` | `ssr = false`, `prerender = true` |
-| `src/routes/+layout.svelte` | Loads the stores, registers the service worker, "running in another tab" screen, update banner |
-| `src/routes/+page.svelte` | The only page: bunting, header, the panels for `settings.mode`, footer |
+| `src/routes/+layout.svelte` | Styles, registers the service worker, update banner |
+| `src/routes/(game)/+layout.svelte` | Loads the stores, "running in another tab" screen |
+| `src/routes/(game)/+page.svelte` | The game: bunting, header, the panels for `settings.mode`, footer |
+| `src/routes/privacy/` | Privacy policy, rendered into the HTML (`ssr = true`) |
+| `src/hooks.server.js` | Takes the game's head and splash out of the privacy page |
 
 ## Components (`src/lib/`)
 
 | File | Purpose |
 |---|---|
 | `PlayerBoard.svelte` | The 9×9 card in three 3×9 sections, marking, "Chờ" toast, following the host in "Cả hai" mode |
-| `PlayerEmptyState.svelte` | Before a card exists: two tilted sample cards, shortcut to host mode |
+| `PlayerEmptyState.svelte` | Before a card exists: two tilted sample cards, shortcuts to host mode and "Cả hai" |
 | `KinhDialog.svelte` | Win dialog with the row's five numbers |
 | `MasterPanel.svelte` | Host panel: round control, auto-call, layout of the parts below |
 | `CallerBar.svelte` | The draw / start / stop button, docked to the bottom or sticky in its column |
@@ -29,7 +32,7 @@ Paths are relative to `web/`. How the parts work together is in
 | `SettingsButton.svelte` | Gear button and settings sheet / dialog |
 | `ConfirmDialog.svelte` | In-app replacement for `confirm()` |
 | `Bunting.svelte` | Decorative pennants |
-| `PageFooter.svelte` | Tagline and credit |
+| `PageFooter.svelte` | Tagline, credit, privacy link |
 
 ## Modules (`src/lib/`)
 
@@ -37,7 +40,8 @@ Paths are relative to `web/`. How the parts work together is in
 |---|---|
 | `game-logic.js` | Card generation, row checks, card persistence |
 | `row-events.js` | Which rows to announce after the marks change (pure) |
-| `player-auto-cross.js` | Applies the host's numbers to a card; checks the card's round (pure) |
+| `player-auto-cross.js` | Applies the host's numbers to a card; checks the card's round; finds calls taken back (pure) |
+| `confetti.js` | Position and timing of each confetti piece (pure) |
 | `master-store.svelte.js` | The host's deck and round id |
 | `settings-store.svelte.js` | Settings, their validation, and applying them to the document |
 | `caller-signals.svelte.js` | Pause / stop signals for auto-call |

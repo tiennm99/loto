@@ -136,10 +136,10 @@ class PlayerBoardViewModel(
     // idempotently (already-crossed cells are skipped).
     private var lastHandledIndex = 0
 
-    // Tracks called.length across emissions to detect a master "Ván mới"
-    // (length transitions >0 → 0), which force-clears player marks in both
-    // mode per locked product decision.
-    private var prevCalledLen = 0
+    // Last master state handled, to tell a "Ván mới" (new round id), which
+    // force-clears player marks in both mode, from an undone draw (same id,
+    // fewer calls).
+    private var prevMaster = MasterRoundState(emptyList(), emptyList())
 
     private var toastJob: Job? = null
 
@@ -214,15 +214,16 @@ class PlayerBoardViewModel(
     }
 
     private fun onMasterState(master: MasterRoundState) {
-        val len = master.called.size
-        val prev = prevCalledLen
-        prevCalledLen = len
-        // Master "Ván mới": force-clear player marks in both mode. Keyed on
-        // any shrink (not only ==0) so a reset conflated with the new
-        // round's first draws is still detected; the fall-through replay
-        // then applies those draws to the cleared board.
-        val shrunk = prev > 0 && len < prev
-        if (shrunk) {
+        val prev = prevMaster
+        prevMaster = master
+        if (master.roundId == prev.roundId) {
+            takeBackUndone(prev.called, master)
+        } else if (prev.called.isNotEmpty()) {
+            // Master "Ván mới": force-clear player marks in both mode. Keyed
+            // on the round id, so a reset conflated with the new round's
+            // first draws is still detected; the fall-through replay then
+            // applies those draws to the cleared board.
+            //
             // L6: manual-untick suppressions from the previous round must
             // not survive a "Ván mới" in ANY mode, not only BOTH — a manual
             // untick can be recorded whenever a number is in the master's
@@ -259,6 +260,40 @@ class PlayerBoardViewModel(
             persist()
             detectRowEvents()
             publish()
+        }
+    }
+
+    /**
+     * Remove what draws the host has undone left on this card: their marks
+     * and unticks. Silent, but a row they reopen may be announced again.
+     *
+     * In master mode the card is off screen; its marks go only if it follows
+     * this very round, so it comes back without a number nobody called.
+     */
+    private fun takeBackUndone(prevCalled: List<Int>, master: MasterRoundState) {
+        val undone = prevCalled.toSet() - master.called.toSet()
+        if (undone.isEmpty()) return
+        // Everything after the unchanged start of the history is new again.
+        val unchanged = prevCalled.zip(master.called).takeWhile { (a, b) -> a == b }.size
+        lastHandledIndex = minOf(lastHandledIndex, unchanged)
+        val hadUnticks = manualUnticks.removeAll(undone)
+        val g = grid ?: return
+        val follows = when (settings.mode) {
+            AppMode.BOTH -> true
+            AppMode.MASTER -> cardRound != UNKNOWN_ROUND_ID && cardRound == master.roundId
+            AppMode.PLAYER -> false
+        }
+        val kept = crossed.mapIndexed { r, row ->
+            row.mapIndexed { c, marked -> marked && g[r][c] !in undone }
+        }
+        if (follows && kept != crossed) {
+            crossed = kept
+            rowTrackers = RowEvents.alreadyAnnounced(g, kept)
+            dismissToast()
+            persist()
+            publish()
+        } else if (hadUnticks) {
+            persist()
         }
     }
 
@@ -330,7 +365,9 @@ class PlayerBoardViewModel(
         manualUnticks.clear()
         // Replay the master's called[] onto the fresh grid so the host
         // doesn't restart from zero when regenerating mid-game (locked
-        // decision); outside both mode just advance the cursor.
+        // decision). Outside both mode just advance the cursor, and forget
+        // the round an earlier card followed: marks made from here on are not
+        // from it, so syncRound() must adopt a round instead of clearing them.
         if (settings.mode == AppMode.BOTH) {
             val result = PlayerAutoCross.applyMasterCalls(
                 grid = newGrid,
@@ -345,6 +382,7 @@ class PlayerBoardViewModel(
             cardRound = masterStore.state.value.roundId
         } else {
             lastHandledIndex = masterStore.state.value.called.size
+            cardRound = UNKNOWN_ROUND_ID
         }
         grid = newGrid
         crossed = newCrossed
@@ -368,7 +406,8 @@ class PlayerBoardViewModel(
         var cleared = g.map { row -> row.map { false } }
         manualUnticks.clear()
         // In both mode, immediately replay the master's called[] (locked
-        // decision: clear → re-cross all currently-called numbers).
+        // decision: clear → re-cross all currently-called numbers). Outside
+        // it, forget the round, as applyGeneratedGrid() does.
         if (settings.mode == AppMode.BOTH) {
             val result = PlayerAutoCross.applyMasterCalls(
                 grid = g,
@@ -383,6 +422,7 @@ class PlayerBoardViewModel(
             cardRound = masterStore.state.value.roundId
         } else {
             lastHandledIndex = masterStore.state.value.called.size
+            cardRound = UNKNOWN_ROUND_ID
         }
         crossed = cleared
         // The row trackers stay: a row that was already announced and that

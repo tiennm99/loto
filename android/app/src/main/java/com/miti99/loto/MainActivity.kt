@@ -22,6 +22,7 @@ import com.miti99.loto.state.MasterPanelViewModel
 import com.miti99.loto.state.PlayerBoardViewModel
 import com.miti99.loto.state.SettingsViewModel
 import com.miti99.loto.ui.LotoAppRoot
+import com.miti99.loto.ui.PrivacyDialog
 import com.miti99.loto.ui.common.ConfirmDialog
 import com.miti99.loto.ui.settings.SettingsSheet
 import com.miti99.loto.ui.theme.LotoTheme
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.settingsState.collectAsState()
             var showSettings by rememberSaveable { mutableStateOf(false) }
+            var showPrivacy by rememberSaveable { mutableStateOf(false) }
             var showExitConfirm by rememberSaveable { mutableStateOf(false) }
             val dark = settings.theme.isDark()
             // The in-app theme can differ from the system one, and the bar
@@ -101,8 +103,9 @@ class MainActivity : ComponentActivity() {
                     settings = settings,
                     playerViewModel = playerViewModel,
                     masterViewModel = masterViewModel,
-                    covered = showSettings || showExitConfirm,
+                    covered = showSettings || showPrivacy || showExitConfirm,
                     onOpenSettings = { showSettings = true },
+                    onOpenPrivacy = { showPrivacy = true },
                     onModeChange = settingsViewModel::setMode,
                 )
                 if (showSettings) {
@@ -111,6 +114,7 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { showSettings = false },
                     )
                 }
+                if (showPrivacy) PrivacyDialog(onDismiss = { showPrivacy = false })
                 if (showExitConfirm) {
                     // State is already persisted continuously, so "Thoát"
                     // can simply finish.

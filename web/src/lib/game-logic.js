@@ -336,6 +336,40 @@ export function loadCardRound(prefix = "loto") {
 }
 
 /**
+ * Drop a taken-back call from the saved card. For "master" mode, where no
+ * card is mounted that could follow the round itself. A card tied to another
+ * round, or to none, keeps its marks. The untick always goes: it refers to
+ * the call, and would hold back the mark when the number is drawn again.
+ * @param {number} num
+ * @param {number} roundId - the caller's round
+ * @param {string} [prefix]
+ */
+export function forgetStoredCall(num, roundId, prefix = "loto") {
+  const unticks = loadManualUnticks(prefix);
+  if (unticks.delete(num)) saveManualUnticks(unticks, prefix);
+  if (roundId === 0 || loadCardRound(prefix) !== roundId) return;
+  const grid = loadGrid(prefix);
+  const crossed = loadCrossedState(prefix);
+  if (!grid || !crossed) return;
+  saveCrossedState(unmarkNumbers(grid, crossed, [num]), prefix);
+}
+
+/**
+ * @param {number[][]} grid
+ * @param {boolean[][]} crossed
+ * @param {number[]} numbers
+ * @returns {boolean[][]} the same reference when none of them was marked
+ */
+export function unmarkNumbers(grid, crossed, numbers) {
+  const isHit = (/** @type {number} */ r, /** @type {number} */ c) =>
+    crossed[r][c] && numbers.includes(grid[r][c]);
+  if (!crossed.some((row, r) => row.some((_, c) => isHit(r, c)))) {
+    return crossed;
+  }
+  return crossed.map((row, r) => row.map((v, c) => v && !isHit(r, c)));
+}
+
+/**
  * Locate the first non-crossed cell holding `num` on the grid.
  * Returns `null` when the number is absent or already crossed everywhere.
  * Used by the master→player auto-tick path.

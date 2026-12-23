@@ -124,6 +124,9 @@ class ExoVoicePlayer(context: Context) : VoicePlayerApi {
             /* handleAudioFocus = */ false,
         )
         .setHandleAudioBecomingNoisy(true)
+        // The default needs WAKE_LOCK, which the manifest removes: nothing
+        // plays while the app is in the background.
+        .setWakeMode(C.WAKE_MODE_NONE)
         .build()
 
     /** Clip names behind the player's current media items, in order. */

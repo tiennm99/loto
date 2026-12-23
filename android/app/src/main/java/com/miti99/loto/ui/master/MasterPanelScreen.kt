@@ -50,7 +50,7 @@ import com.miti99.loto.ui.toComposeColor
  * the top of the caller column.
  *
  * @param confirmingNewGame owned by the page, which holds auto-call back
- *   while the question is open.
+ *   while the question is open. So is [confirmingUndo].
  * @param held something covers the page, so auto-call is waiting.
  */
 @Composable
@@ -62,6 +62,8 @@ fun MasterPanelScreen(
     held: Boolean,
     confirmingNewGame: Boolean,
     onConfirmingNewGameChange: (Boolean) -> Unit,
+    confirmingUndo: Boolean,
+    onConfirmingUndoChange: (Boolean) -> Unit,
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -114,7 +116,11 @@ fun MasterPanelScreen(
                 .padding(top = if (layout.wide) 8.dp else 0.dp, bottom = 16.dp)
                 .bringIntoViewRequester(heroRequester),
         )
-        RecentDraws(called = master.called, modifier = Modifier.padding(bottom = 16.dp))
+        RecentDraws(
+            called = master.called,
+            onUndo = { onConfirmingUndoChange(true) },
+            modifier = Modifier.padding(bottom = 16.dp),
+        )
     }
     val board: @Composable (Modifier) -> Unit = { boardModifier ->
         Column(modifier = boardModifier.fillMaxWidth()) {
@@ -192,6 +198,21 @@ fun MasterPanelScreen(
                 viewModel.newGame()
             },
             onDismiss = { onConfirmingNewGameChange(false) },
+        )
+    }
+
+    val last = master.called.lastOrNull()
+    if (confirmingUndo && last != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.master_undo_title, last),
+            body = stringResource(R.string.master_undo_body),
+            confirmLabel = stringResource(R.string.master_undo_confirm),
+            confirmTone = ButtonTone.AMBER,
+            onConfirm = {
+                onConfirmingUndoChange(false)
+                viewModel.undoLast(last)
+            },
+            onDismiss = { onConfirmingUndoChange(false) },
         )
     }
 }

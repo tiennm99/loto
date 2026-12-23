@@ -134,8 +134,8 @@ class MasterPanelViewModel(
     /**
      * The "Xổ số" button. A second tap within [MANUAL_DRAW_GAP_MS] of the
      * previous one is ignored: it would replace a number nobody has seen or
-     * heard yet, and a draw cannot be undone. Auto-call never goes through
-     * here, so its interval is unaffected.
+     * heard yet. Auto-call never goes through here, so its interval is
+     * unaffected.
      */
     fun drawManually() {
         val at = clock()
@@ -163,6 +163,19 @@ class MasterPanelViewModel(
         if (masterStore.state.value.remaining.isEmpty()) {
             _autoRunning.value = false
         }
+    }
+
+    /**
+     * Take back [number] if it is still the last draw (the UI owns the
+     * confirmation dialog). Naming the number makes a repeated confirm
+     * harmless. Auto-call stops, so the host decides when to go on.
+     */
+    fun undoLast(number: Int) {
+        if (masterStore.state.value.called.lastOrNull() != number) return
+        voicePlayer.cancel()
+        _autoRunning.value = false
+        lastManualDrawAt = null
+        masterStore.undoLast()
     }
 
     /** Toggle the auto-call run; no-op when the deck is exhausted. */

@@ -15,6 +15,11 @@
   );
 </script>
 
+<svelte:head>
+  <!-- Same as in app.html, for coming back from another page. -->
+  <title>Lô tô — Hội chợ TN1</title>
+</svelte:head>
+
 <div class="bunting">
   <Bunting />
 </div>

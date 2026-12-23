@@ -7,6 +7,7 @@
    * back gesture.
    * @module lib/KinhDialog
    */
+  import { confettiPieces } from "#lib/confetti.js";
   import { focusTrap } from "#lib/focus-trap.js";
   import { pushOverlay } from "#lib/overlay-history.js";
 
@@ -24,7 +25,7 @@
 
   const uid = $props.id();
 
-  const CONFETTI = [...Array(12).keys()];
+  const CONFETTI = confettiPieces(12);
   // Lantern, bamboo and chopsticks make it a Vietnamese fair, not a generic
   // party.
   const CONFETTI_EMOJI = ["🎊", "✨", "🎉", "🥳", "🥢", "🎋", "🏮"];
@@ -49,11 +50,13 @@
     aria-hidden="true"
     class="fixed inset-0 z-[60] pointer-events-none overflow-hidden"
   >
-    {#each CONFETTI as i (i)}
+    {#each CONFETTI as piece, i (i)}
       <span
         class="confetti"
-        style:--x="{(i * 8.3 + (i % 3) * 11) % 100}%"
-        style:--delay="{(i * 37) % 400}ms"
+        style:--x="{piece.x}%"
+        style:--delay="{piece.delay}ms"
+        style:--duration="{piece.duration}ms"
+        style:--drift="{piece.drift}vw"
         style:--rot="{(i * 67) % 360}deg"
         style:--size="{(1.5 + ((i * 13) % 11) / 10).toFixed(2)}rem"
       >

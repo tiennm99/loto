@@ -19,7 +19,12 @@
   } from "#lib/game-logic.js";
   import KinhDialog from "#lib/KinhDialog.svelte";
   import { masterState } from "#lib/master-store.svelte.js";
-  import { applyMasterCalls, checkCardRound } from "#lib/player-auto-cross.js";
+  import {
+    applyMasterCalls,
+    checkCardRound,
+    followCalls,
+    freshCardRound,
+  } from "#lib/player-auto-cross.js";
   import PlayerEmptyState from "#lib/PlayerEmptyState.svelte";
   import {
     createRowTrackers,
@@ -74,7 +79,11 @@
   let rowTrackers = createRowTrackers();
   /** Round the marks belong to (see `checkCardRound`). 0 = none. */
   let cardRound = 0;
-  let prevCalledCount = 0;
+  // The caller's round and calls as of the last pass, to tell a call that was
+  // taken back from a new round.
+  let prevRoundId = 0;
+  /** @type {number[]} */
+  let prevCalled = [];
   // How many entries of masterState.called are already replayed. Advances
   // even on no-op passes so a single draw never re-fires.
   let lastHandledIndex = 0;
@@ -262,9 +271,12 @@
       roundId,
       cardRound,
       calledCount: called.length,
-      prevCalledCount,
+      prevCalledCount: prevCalled.length,
+      prevRoundId,
     });
-    prevCalledCount = called.length;
+    const previous = { prevCalled, prevRoundId };
+    prevCalled = called;
+    prevRoundId = roundId;
     if (grid && check === "reset") {
       const g = grid;
       rowTrackers = createRowTrackers();
@@ -273,16 +285,24 @@
     }
     if (grid && check === "adopt") setCardRound(roundId);
 
-    const result = applyMasterCalls({
+    const result = followCalls({
       grid,
       crossed,
       called,
+      roundId,
+      ...previous,
       lastHandledIndex,
       manualUnticks,
       mode: settings.mode,
     });
     lastHandledIndex = result.lastHandledIndex;
-    if (result.changed) crossed = result.crossed;
+    if (result.crossed !== crossed) crossed = result.crossed;
+    untrack(() => {
+      for (const num of result.undone) manualUnticks.delete(num);
+      if (!result.unmarked) return;
+      dismissToast();
+      if (kinhRow === null) announce("");
+    });
   });
 
   /** @param {number} roundId */
@@ -310,7 +330,7 @@
       mode: settings.mode,
     });
     lastHandledIndex = result.lastHandledIndex;
-    if (settings.mode === "both") setCardRound(masterState.roundId ?? 0);
+    setCardRound(freshCardRound(settings.mode, masterState.roundId ?? 0));
     return result.crossed;
   }
 
@@ -352,8 +372,9 @@
     else if (action === "clear") clearMarks();
   }
 
-  function openCaller() {
-    settings.mode = "master";
+  /** @param {"master" | "both"} mode */
+  function openMode(mode) {
+    settings.mode = mode;
     saveSettings();
   }
 
@@ -507,7 +528,7 @@
   </div>
 {:else}
   <PlayerEmptyState
-    onopencaller={settings.mode === "player" ? openCaller : null}
+    onopenmode={settings.mode === "player" ? openMode : null}
   />
 {/if}
 

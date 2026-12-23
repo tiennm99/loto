@@ -24,10 +24,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miti99.loto.R
+import com.miti99.loto.ui.common.ButtonTone
+import com.miti99.loto.ui.common.LotoButton
 import com.miti99.loto.ui.common.NumberToken
 import com.miti99.loto.ui.theme.LotoTheme
 
@@ -43,10 +48,48 @@ private val GAP = 6.dp
 
 /**
  * The draws before the latest one, newest first, on one line that never
- * wraps. Keeps its height when empty, so the board under it stays put.
+ * wraps, and the button that takes back the latest one. Keeps its height
+ * when empty, so the board under it stays put.
  */
 @Composable
-fun RecentDraws(called: List<Int>, modifier: Modifier = Modifier) {
+fun RecentDraws(called: List<Int>, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    // Side by side, the button takes the room of the tokens at large font scales.
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            RecentTokens(called)
+            UndoButton(shown = called.isNotEmpty(), onUndo)
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            RecentTokens(called, Modifier.weight(1f))
+            UndoButton(shown = called.isNotEmpty(), onUndo)
+        }
+    }
+}
+
+/** Takes its space even while hidden, so the first draw moves nothing. */
+@Composable
+private fun UndoButton(shown: Boolean, onUndo: () -> Unit) {
+    LotoButton(
+        text = stringResource(R.string.master_undo),
+        onClick = onUndo,
+        tone = ButtonTone.OUTLINE,
+        enabled = shown,
+        horizontalPadding = 16.dp,
+        fontSize = 15.sp,
+        modifier = if (shown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+    )
+}
+
+@Composable
+private fun RecentTokens(called: List<Int>, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.master_recent),

@@ -1,3 +1,7 @@
+<script>
+  import { resolve } from "$app/paths";
+</script>
+
 <footer
   class="mt-8 text-center text-sm text-slate-500 dark:text-slate-400 space-y-2"
 >
@@ -15,5 +19,13 @@
       miti99
     </a>
     with ❤️
+  </p>
+  <p>
+    <a
+      href={resolve("/privacy")}
+      class="inline-flex min-h-11 items-center px-3 hover:underline"
+    >
+      Quyền riêng tư
+    </a>
   </p>
 </footer>

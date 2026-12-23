@@ -53,7 +53,7 @@ class VoiceCatalogTest {
     fun `default voice is the first manifest entry`() {
         val voices = listOf(
             Voice("nam-minh", "vi-VN-NamMinhNeural", "Nam Minh (nam)", "male"),
-            Voice("hoai-my", "vi-VN-HoaiMyNeural", "Hoai My (nữ)", "female"),
+            Voice("hoai-my", "vi-VN-HoaiMyNeural", "Hoài My (nữ)", "female"),
         )
         assertEquals("nam-minh", VoiceCatalog.defaultVoiceId(voices))
         assertEquals("hoai-my", VoiceCatalog.defaultVoiceId(emptyList()))

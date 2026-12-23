@@ -59,8 +59,11 @@ noisy (headphones unplugged). See `ExoVoicePlayer`.
 ## Permissions
 
 `VIBRATE` only (cell-tap haptics; normal permission, no runtime prompt).
-Media3 would merge `ACCESS_NETWORK_STATE` in; the manifest strips it with
-`tools:node="remove"` to keep the hard offline guarantee.
+Media3 would merge `ACCESS_NETWORK_STATE` and `WAKE_LOCK` in; the manifest
+strips both with `tools:node="remove"`: the first to keep the hard offline
+guarantee, the second because nothing plays while the app is in the background
+(`ExoVoicePlayer` sets `WAKE_MODE_NONE`). The privacy policy in the app says
+vibration is the only permission.
 
 ## Build
 
@@ -97,5 +100,6 @@ in [`docs/play-store-publishing.md`](../docs/play-store-publishing.md).
 Launcher art (adaptive foreground/background, monochrome for Android 13+
 themed icons, legacy mipmaps) was rendered from `web/static/icons/source.svg`
 and is committed under `app/src/main/res/mipmap-*`. The splash uses
-`androidx.core:core-splashscreen` on API 31+ and a layer-list drawable below,
-with light/dark backgrounds matching the web (`#FFFBEB` / `#050813`).
+`androidx.core:core-splashscreen`, which draws the same background and icon
+itself below API 31, with light/dark backgrounds matching the web
+(`#FFFBEB` / `#050813`).

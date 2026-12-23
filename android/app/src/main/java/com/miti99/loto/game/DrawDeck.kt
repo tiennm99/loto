@@ -4,8 +4,8 @@ import kotlin.random.Random
 
 /**
  * The master's draw deck, ported from `web/src/lib/master-store.svelte.js`.
- * Forward-only: numbers move from [remaining] to [called] and never back;
- * a new round replaces both lists wholesale.
+ * Numbers move from [remaining] to [called]; only [undoLast] moves one back.
+ * A new round replaces both lists wholesale.
  *
  * Pure state holder — persistence and reactivity live in the layers above.
  */
@@ -33,6 +33,19 @@ class DrawDeck(private val random: Random = Random.Default) {
         called = called + next
         remaining = remaining.drop(1)
         return next
+    }
+
+    /**
+     * Take back the last draw. The number returns to a random position:
+     * at the front it would simply be drawn again.
+     * @return the number taken back, or null if nothing is drawn.
+     */
+    fun undoLast(): Int? {
+        val last = called.lastOrNull() ?: return null
+        val at = random.nextInt(remaining.size + 1)
+        called = called.dropLast(1)
+        remaining = remaining.take(at) + last + remaining.drop(at)
+        return last
     }
 
     /**

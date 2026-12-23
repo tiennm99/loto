@@ -97,7 +97,9 @@ taps pass through it. It is hidden from assistive technology; an always-mounted
 
 - **Hero**: the latest number (112px token on phones, "–" before the first
   draw), with "Đã xổ 23/90" and "Còn lại 67". Its height never changes.
-- **Recent draws**: one clipped row of 36px tokens, newest first.
+- **Recent draws**: one clipped row of 36px tokens, newest first. "Bỏ số vừa
+  xổ" (outline) sits on their caption row, away from the draw button; the row
+  keeps its height while the button is hidden, so the first draw moves nothing.
 - **Board**: 11×9, aligned by last digit. An uncalled number is plain slate
   text; a called one is a token filling 82% of the cell (92% at the two larger
   text sizes) with its draw order in the top right corner; the latest has a
@@ -120,7 +122,9 @@ taps pass through it. It is hidden from assistive technology; an always-mounted
   something its heading does not say.
 - **Kinh**: "Kinh!" at 56px, the row, its five numbers as tokens for the host
   to check, and in "Cả hai" mode whether all five were called. A further Kinh,
-  or one while another row is one number away, adds emoji confetti.
+  or one while another row is one number away, adds emoji confetti. The pieces
+  spread over the width; each has its own delay, drift and speed, computed from
+  its index (`confetti.js`).
 - **Confirm** (`ConfirmDialog.svelte`): buttons name the action, the safe
   choice has focus. Ask only when something would be lost.
 
@@ -129,7 +133,12 @@ taps pass through it. It is hidden from assistive technology; an always-mounted
 A real-looking card section, tilted, over a blank second card; and a loose
 pile of five tokens for the host. Full strength, never faded: they invite, a
 faded widget looks disabled. Each offers a way to the other role when it is
-the only panel on screen.
+the only panel on screen; the player's also offers "Cả hai".
+
+### Privacy page
+
+`/privacy`: plain text in the `max-w-2xl` column, Vietnamese first, then
+English. No bunting, no panels. The footer links to it.
 
 ### Bunting
 
@@ -161,7 +170,7 @@ the top of the page, 20px high (36px from `sm`). The one piece of decoration.
 | `toast` | 5s | "Chờ N" |
 | `section-pulse`, `cell-waiting-pulse` | 2.4s, 1.6s | Awaited number |
 | `bounce-slow`, `spin-slow` | 1.5s, 3s | Kinh dialog emoji |
-| `confetti-fall` | 1.6s | Kinh confetti |
+| `confetti-fall` | 1.5–2.6s, up to 0.9s delay | Kinh confetti |
 
 `prefers-reduced-motion: reduce` turns all of it off. State must stay readable
 without motion.
@@ -177,6 +186,7 @@ without motion.
 - Touch targets are at least 44px; board cells are as large as the grid allows.
 - One focus ring for the whole app, on `:focus-visible` only: a tapped cell
   must not keep a ring that looks like a game state.
+- Colour presets are read by name ("Đặt màu Đỏ đậm"), not by hex code.
 - Cells expose `aria-pressed` and "Số 5, đã đánh dấu"; host board cells read
   "32, đã xổ thứ 1".
 - Dialogs trap focus and close with Escape, the backdrop or the back gesture.

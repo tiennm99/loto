@@ -32,14 +32,16 @@ private val SLASHED = setOf(34, 69)
 
 /**
  * First screen before a card exists: a sample of the printed card, the hint
- * to create one, and a way to the caller for whoever runs the game.
+ * to create one, and the ways to the caller for whoever runs the game.
  *
  * @param onOpenCaller null hides the caller button.
+ * @param onOpenBoth null hides the button for playing and calling on one device.
  */
 @Composable
 fun PlayerEmptyState(
     emptyCellColor: Color,
     onOpenCaller: (() -> Unit)?,
+    onOpenBoth: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val palette = LotoTheme.palette
@@ -76,6 +78,15 @@ fun PlayerEmptyState(
                 tone = ButtonTone.OUTLINE,
                 fontSize = 15.sp,
                 modifier = Modifier.padding(top = 32.dp),
+            )
+        }
+        if (onOpenBoth != null) {
+            LotoButton(
+                text = stringResource(R.string.player_open_both),
+                onClick = onOpenBoth,
+                tone = ButtonTone.OUTLINE,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 12.dp),
             )
         }
     }

@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   findUncrossedCell,
+  forgetStoredCall,
   generateGrid,
   getWaitingNumber,
   isRowComplete,
@@ -13,6 +14,7 @@ import {
   saveCrossedState,
   saveGrid,
   saveManualUnticks,
+  unmarkNumbers,
 } from "./game-logic.js";
 
 const NUM_ROWS = 9;
@@ -359,5 +361,64 @@ describe("saveCardRound / loadCardRound roundtrip", () => {
       localStorage.setItem("loto_cardRound", raw);
       expect(loadCardRound("loto"), raw).toBe(0);
     }
+  });
+});
+
+describe("unmarkNumbers", () => {
+  const grid = generateGrid();
+  const all = grid.map((row) => row.map((n) => n > 0));
+  const [num] = grid[4].filter((n) => n > 0);
+
+  it("clears only the given number", () => {
+    const next = unmarkNumbers(grid, all, [num]);
+    expect(next[4][grid[4].indexOf(num)]).toBe(false);
+    expect(next.flat().filter(Boolean)).toHaveLength(44);
+  });
+
+  it("returns the same reference when nothing was marked", () => {
+    const none = grid.map((row) => row.map(() => false));
+    expect(unmarkNumbers(grid, none, [num])).toBe(none);
+    expect(unmarkNumbers(grid, all, [])).toBe(all);
+  });
+});
+
+describe("forgetStoredCall", () => {
+  const grid = generateGrid();
+  const all = grid.map((row) => row.map((n) => n > 0));
+  const [num, other] = grid[0].filter((n) => n > 0);
+
+  beforeEach(() => {
+    localStorage.clear();
+    saveGrid(grid);
+    saveCrossedState(all);
+    saveManualUnticks(new Set([num]));
+  });
+
+  it("unmarks the number on a card that follows this round", () => {
+    saveCardRound(200);
+    forgetStoredCall(num, 200);
+    expect(loadCrossedState()?.[0][grid[0].indexOf(num)]).toBe(false);
+    expect(loadManualUnticks()).toEqual(new Set());
+  });
+
+  it("keeps the marks of a card that follows another round, or none", () => {
+    for (const [cardRound, roundId] of [
+      [100, 200],
+      [0, 200],
+      [0, 0],
+    ]) {
+      saveCardRound(cardRound);
+      saveManualUnticks(new Set([num, other]));
+      forgetStoredCall(num, roundId);
+      expect(loadCrossedState()).toEqual(all);
+      expect(loadManualUnticks()).toEqual(new Set([other]));
+    }
+  });
+
+  it("does nothing without a card", () => {
+    localStorage.clear();
+    saveCardRound(200);
+    expect(() => forgetStoredCall(num, 200)).not.toThrow();
+    expect(loadCrossedState()).toBeNull();
   });
 });

@@ -21,6 +21,9 @@
  * occurrence of each `src/app.html` placeholder, so one written in a comment
  * swallows the real head tags and leaves the live one as visible text.
  *
+ * The privacy page has to be readable without scripts and at one stable URL,
+ * so its text, its title and its precache entry are checked too.
+ *
  * Usage: run AFTER `npm run build` / `npm run build:gh` (see package.json's
  * `verify:pwa` script), with the same `BUILD_PROFILE`/`NEXT_BASE_PATH` env
  * the build used.
@@ -148,6 +151,35 @@ if (!existsSync(indexPath)) {
   } else if (!stylesheet.test(html)) {
     fail(`${indexPath} links no stylesheet.`);
   }
+}
+
+// --- the privacy page stands on its own, without the game's head -----------
+const privacyPath = join(BUILD_DIR, "privacy.html");
+if (!existsSync(privacyPath)) {
+  fail(`${privacyPath} not found — was the privacy page prerendered?`);
+} else {
+  const html = readFileSync(privacyPath, "utf8");
+  const titles = [...html.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
+  if (titles.join("|") !== "Chính sách quyền riêng tư - Lô tô") {
+    fail(`${privacyPath} has the wrong title(s): ${titles.join(" | ")}`);
+  }
+  if (html.includes('id="splash"')) {
+    fail(`${privacyPath} still has the splash, which only scripts remove.`);
+  }
+  for (const text of ["1. Tóm tắt", "1. Summary"]) {
+    if (!html.includes(text)) {
+      fail(`${privacyPath} doesn't contain "${text}" — is it server-rendered?`);
+    }
+  }
+}
+if (!swSrc.includes('{url:"privacy",revision:')) {
+  fail(`${swPath} doesn't precache the privacy page at "privacy".`);
+}
+// The service worker fetches that URL while installing, and one 404 aborts the
+// install. Firebase answers it only with this option on.
+const { hosting } = JSON.parse(readFileSync("firebase.json", "utf8"));
+if (hosting.cleanUrls !== true) {
+  fail('firebase.json needs "cleanUrls": true to serve privacy.html at /privacy.');
 }
 
 if (!ok) process.exit(1);

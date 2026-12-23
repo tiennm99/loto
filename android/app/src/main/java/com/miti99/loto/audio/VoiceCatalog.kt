@@ -38,7 +38,7 @@ object VoiceCatalog {
      * the first entry is the default voice).
      */
     val FALLBACK_VOICES = listOf(
-        Voice("hoai-my", "vi-VN-HoaiMyNeural", "Hoai My (nữ)", "female"),
+        Voice("hoai-my", "vi-VN-HoaiMyNeural", "Hoài My (nữ)", "female"),
         Voice("nam-minh", "vi-VN-NamMinhNeural", "Nam Minh (nam)", "male"),
     )
 

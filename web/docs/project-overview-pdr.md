@@ -71,10 +71,12 @@ That format is intentionally out of scope.
 - **Waiting**: "Chờ N" toast when a row is one number away.
 - **Rounds**: In "Cả hai" mode the card follows the host's round: a new round
   clears its marks, also when it was started while the card was hidden.
+- **Undo**: "Bỏ số vừa xổ" takes back the last number after a confirmation, also
+  after the 90th. It can come out again later, and auto-call stops.
 - **End of round**: After the 90th number the host sees "Hết số! Đã xổ đủ 90
   số" and "Ván mới" becomes the main button.
 - **Confirmations**: asked only when something would be lost: marks on the
-  card, numbers already drawn, all settings.
+  card, numbers already drawn, the last number, all settings.
 
 ## Tech Stack
 
@@ -88,7 +90,7 @@ That format is intentionally out of scope.
 
 ## Architecture Overview
 
-One page. `settings.mode` decides whether it shows the player card, the host
+One game page and a privacy page. `settings.mode` decides whether the game shows the player card, the host
 panel, or both. State is entirely client-side. See
 [system-architecture.md](system-architecture.md).
 
@@ -124,7 +126,8 @@ panel, or both. State is entirely client-side. See
 - [x] Draw button, latest number and board are usable together: the button stays on screen and the board does not move between draws.
 - [x] "Số vừa xổ" hero is the focal point. In "Quản trò" mode a draw scrolls it into view when it is off screen; in "Cả hai" mode a draw never scrolls the page.
 - [x] A double tap on "Xổ số" draws one number.
-- [x] Auto-call timer (1–10s) with start/stop button; pauses while Settings is open, stops when the host's own card completes a row.
+- [x] The last number can be taken back; it returns to a random place in the deck.
+- [x] Auto-call timer (1–10s) with start/stop button; pauses while Settings or a confirmation is open, stops when the host's own card completes a row.
 - [x] Side-by-side layout on laptops, TVs and phones held sideways.
 - [x] The end of the round is announced.
 
@@ -138,7 +141,8 @@ panel, or both. State is entirely client-side. See
 
 - [x] Settings sheet with 6 sections; applies to both boards; persisted; reset asks first.
 - [x] Theme switcher (auto / light / dark); the browser bar follows it.
-- [x] First screen shows a sample card and a way to the host mode.
+- [x] First screen shows a sample card and ways to the host mode and "Cả hai".
+- [x] Privacy policy at `/privacy`, readable without JavaScript, Vietnamese and English.
 - [x] Offline after the first load, with the chosen voice.
 - [x] Card, marks, round and settings survive a reload.
 - [x] HMR works on code-server via proxy.

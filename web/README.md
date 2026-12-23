@@ -79,11 +79,11 @@ When running inside code-server use `npm run dev:codeserver` and open
 
 ## Architecture
 
-Single-page SvelteKit app, statically exported. No backend.
+SvelteKit app, statically exported: the game and a privacy page. No backend.
 
 ```
 src/
-├── routes/          # Single route: /
+├── routes/          # / (the game) and /privacy
 ├── lib/
 │   ├── game-logic.js          # Draw state, number pool, called-number tracking
 │   ├── master-store.svelte.js # Host panel state (Svelte 5 runes store)

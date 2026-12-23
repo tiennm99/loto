@@ -3,17 +3,21 @@
    * The caller's panel: draws numbers by hand or on a timer and tracks them.
    * @module lib/MasterPanel
    */
+  import { tick } from "svelte";
+
   import CallerBar from "#lib/CallerBar.svelte";
   import CallerBoard from "#lib/CallerBoard.svelte";
   import CallerHero from "#lib/CallerHero.svelte";
   import CallerHistory from "#lib/CallerHistory.svelte";
   import { callerSignals } from "#lib/caller-signals.svelte.js";
   import ConfirmDialog from "#lib/ConfirmDialog.svelte";
+  import { forgetStoredCall, saveManualUnticks } from "#lib/game-logic.js";
   import {
     drawNext,
     masterState,
     saveMaster,
     startNewGame,
+    undoLastCall,
   } from "#lib/master-store.svelte.js";
   import MasterEmptyState from "#lib/MasterEmptyState.svelte";
   import { settings } from "#lib/settings-store.svelte.js";
@@ -27,7 +31,10 @@
 
   let heroEl = $state(/** @type {HTMLElement | null} */ (null));
   let doneEl = $state(/** @type {HTMLElement | null} */ (null));
+  let headingEl = $state(/** @type {HTMLElement | null} */ (null));
   let confirmingNewGame = $state(false);
+  /** Number whose undo is being confirmed; null = not asking. */
+  let undoing = $state(/** @type {number | null} */ (null));
   let autoRunning = $state(false);
   // Bumped on each draw and on every (re-)arm of the auto-call interval —
   // signals AutoCountdown to reset its ring.
@@ -49,7 +56,9 @@
   // in a column, so it keeps the stacked layout there.
   const split = $derived(settings.mode === "master" && hasGame);
   // The host cannot see the numbers behind an overlay, so none are drawn.
-  const autoHeld = $derived(callerSignals.paused || confirmingNewGame);
+  const autoHeld = $derived(
+    callerSignals.paused || confirmingNewGame || undoing !== null,
+  );
 
   // Master state hydration lives in `+layout.svelte` so it runs before
   // any panel mounts — otherwise PlayerBoard would baseline its cursor
@@ -158,6 +167,24 @@
     cancelPlayback();
     autoRunning = false;
     startNewGame();
+    // Unticks refer to calls of the round that just ended. In "both" mode the
+    // mounted card drops its own; here only the saved card can hold any.
+    if (settings.mode === "master") saveManualUnticks(new Set());
+  }
+
+  async function undoCall() {
+    undoing = null;
+    cancelPlayback();
+    // Off for good, not just held: the host is correcting something and
+    // decides when to go on.
+    autoRunning = false;
+    const number = undoLastCall();
+    if (number !== null && settings.mode === "master") {
+      forgetStoredCall(number, masterState.roundId);
+    }
+    // The undo button leaves with the last call; keep the focus in the panel.
+    await tick();
+    if (lastCalled === null) headingEl?.focus({ preventScroll: true });
   }
 
   function draw() {
@@ -197,7 +224,9 @@
     <div class="mb-3 flex items-center justify-between gap-3">
       <h2
         id="caller-heading"
-        class="text-xl font-bold tracking-wider uppercase text-amber-700 dark:text-amber-400"
+        bind:this={headingEl}
+        tabindex="-1"
+        class="rounded-md text-xl font-bold tracking-wider uppercase text-amber-700 dark:text-amber-400"
       >
         Quản trò
       </h2>
@@ -239,9 +268,21 @@
       </div>
 
       <div class="mb-4">
-        <p class="mb-1.5 text-sm text-slate-600 dark:text-slate-300">
-          Các số trước đó
-        </p>
+        <!-- As tall as the button, so nothing moves when it comes and goes. -->
+        <div class="mb-1.5 flex min-h-11 items-center justify-between gap-3">
+          <p class="text-sm text-slate-600 dark:text-slate-300">
+            Các số trước đó
+          </p>
+          {#if lastCalled !== null}
+            <button
+              type="button"
+              onclick={() => (undoing = lastCalled)}
+              class="btn btn-outline min-h-11 px-4 text-sm"
+            >
+              Bỏ số vừa xổ
+            </button>
+          {/if}
+        </div>
         <div class="flex h-9 gap-1.5 overflow-hidden">
           {#each recent as num (num)}
             <span class="token tan-tan-num h-9 w-9 border-2 text-xl">{num}</span>
@@ -275,6 +316,16 @@
     tone="amber"
     onconfirm={beginNewGame}
     oncancel={() => (confirmingNewGame = false)}
+  />
+{:else if undoing !== null}
+  <ConfirmDialog
+    title="Bỏ số {undoing}?"
+    body="Số này sẽ quay lại bộ số và có thể xổ lại sau."
+    confirmLabel="Bỏ số"
+    cancelLabel="Thôi"
+    tone="amber"
+    onconfirm={undoCall}
+    oncancel={() => (undoing = null)}
   />
 {/if}
 

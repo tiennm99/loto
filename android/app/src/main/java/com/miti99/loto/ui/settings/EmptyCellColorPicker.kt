@@ -1,5 +1,6 @@
 package com.miti99.loto.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -41,9 +42,20 @@ import kotlin.math.roundToInt
 
 /** Office "Standard Colors" palette (10 swatches), same as the web. Default is Purple. */
 private val PRESETS = listOf(
-    "#C00000", "#FF0000", "#FFC000", "#FFFF00", "#92D050",
-    "#00B050", "#00B0F0", "#0070C0", "#002060", "#7030A0",
+    Preset("#C00000", R.string.settings_empty_color_name_dark_red),
+    Preset("#FF0000", R.string.settings_empty_color_name_red),
+    Preset("#FFC000", R.string.settings_empty_color_name_orange),
+    Preset("#FFFF00", R.string.settings_empty_color_name_yellow),
+    Preset("#92D050", R.string.settings_empty_color_name_light_green),
+    Preset("#00B050", R.string.settings_empty_color_name_green),
+    Preset("#00B0F0", R.string.settings_empty_color_name_light_blue),
+    Preset("#0070C0", R.string.settings_empty_color_name_blue),
+    Preset("#002060", R.string.settings_empty_color_name_dark_blue),
+    Preset("#7030A0", R.string.settings_empty_color_name_purple),
 )
+
+/** [nameId] is what screen readers call the colour. */
+private class Preset(val hex: String, @param:StringRes val nameId: Int)
 
 /**
  * Empty-cell color control: RGB sliders as the custom picker (the native
@@ -79,8 +91,8 @@ fun EmptyCellColorPicker(
         ) {
             for (row in PRESETS.chunked(5)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (hexValue in row) {
-                        PresetSwatch(hexValue, value, onPick, Modifier.weight(1f))
+                    for (preset in row) {
+                        PresetSwatch(preset, value, onPick, Modifier.weight(1f))
                     }
                 }
             }
@@ -183,14 +195,15 @@ private fun ChannelSlider(
 
 @Composable
 private fun PresetSwatch(
-    hexValue: String,
+    preset: Preset,
     selectedValue: String,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LotoTheme.palette
+    val hexValue = preset.hex
     val selected = selectedValue.equals(hexValue, ignoreCase = true)
-    val label = stringResource(R.string.settings_empty_color_pick, hexValue)
+    val label = stringResource(R.string.settings_empty_color_pick, stringResource(preset.nameId))
     // The selection ring keeps a gap to the colour, so it shows on any swatch.
     Box(
         modifier = modifier

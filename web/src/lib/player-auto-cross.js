@@ -10,7 +10,7 @@
  * @module lib/player-auto-cross
  */
 
-import { findUncrossedCell } from "#lib/game-logic.js";
+import { findUncrossedCell, unmarkNumbers } from "#lib/game-logic.js";
 
 /**
  * @param {object} args
@@ -73,6 +73,7 @@ export function applyMasterCalls({
  * @param {number} args.cardRound      - round the card was last synced to, 0 = none
  * @param {number} args.calledCount
  * @param {number} args.prevCalledCount - count at the previous check
+ * @param {number} args.prevRoundId    - caller's round at the previous check
  * @returns {"keep" | "adopt" | "reset"}
  */
 export function checkCardRound({
@@ -81,11 +82,101 @@ export function checkCardRound({
   cardRound,
   calledCount,
   prevCalledCount,
+  prevRoundId,
 }) {
   if (mode !== "both") return "keep";
-  // The called list only ever empties when a new round starts. This covers a
-  // card that watched the previous round while that round had no id.
-  if (prevCalledCount > 0 && calledCount === 0) return "reset";
+  // This covers a card that watched the previous round while that round had no
+  // id. The list also empties when the only call is taken back, but then the
+  // round is still the same one.
+  if (prevCalledCount > 0 && calledCount === 0 && roundId !== prevRoundId) {
+    return "reset";
+  }
   if (roundId === 0 || roundId === cardRound) return "keep";
   return cardRound === 0 ? "adopt" : "reset";
+}
+
+/**
+ * Round to store for a card that was just made or cleared. Outside "both"
+ * mode it is 0: the marks that follow are the player's own, and an id kept
+ * from an earlier card would have them cleared on the next switch to "both".
+ * @param {"player" | "master" | "both"} mode
+ * @param {number} roundId - caller's round, 0 = unknown
+ * @returns {number}
+ */
+export function freshCardRound(mode, roundId) {
+  return mode === "both" ? roundId : 0;
+}
+
+/**
+ * Calls the card has followed that the caller has since taken back. Always
+ * empty across two rounds, where `checkCardRound` decides.
+ * @param {object} args
+ * @param {number[]} args.called      - caller's current history
+ * @param {number} args.roundId
+ * @param {number[]} args.prevCalled  - history at the previous check
+ * @param {number} args.prevRoundId
+ * @returns {number[]}
+ */
+export function findUndoneCalls({ called, roundId, prevCalled, prevRoundId }) {
+  if (roundId !== prevRoundId) return [];
+  return prevCalled.filter((num) => !called.includes(num));
+}
+
+/**
+ * One step of a card following the caller: drop the calls taken back since
+ * the previous step, then mark the ones not handled yet.
+ *
+ * The cursor rewinds only past the calls taken back. Earlier calls may have
+ * been skipped on purpose (see `applyMasterCalls`) and must stay skipped.
+ *
+ * @param {object} args
+ * @param {number[][] | null} args.grid
+ * @param {boolean[][]} args.crossed
+ * @param {number[]} args.called      - caller's current history
+ * @param {number} args.roundId
+ * @param {number[]} args.prevCalled  - history at the previous step
+ * @param {number} args.prevRoundId
+ * @param {number} args.lastHandledIndex
+ * @param {Set<number>} args.manualUnticks - not modified; the caller of this
+ *   function drops `undone` from it
+ * @param {"player" | "master" | "both"} args.mode
+ * @returns {{ crossed: boolean[][], lastHandledIndex: number, undone: number[], unmarked: boolean }}
+ *   `crossed` is the same reference when no mark changed; `unmarked` tells
+ *   whether a taken-back call was marked
+ */
+export function followCalls({
+  grid,
+  crossed,
+  called,
+  roundId,
+  prevCalled,
+  prevRoundId,
+  lastHandledIndex,
+  manualUnticks,
+  mode,
+}) {
+  const undone = findUndoneCalls({ called, roundId, prevCalled, prevRoundId });
+  let kept = crossed;
+  let cursor = lastHandledIndex;
+  let unticks = manualUnticks;
+  if (undone.length > 0) {
+    // Calls are only ever taken back from the end of the history.
+    cursor = Math.min(cursor, prevCalled.length - undone.length);
+    unticks = new Set([...unticks].filter((num) => !undone.includes(num)));
+    if (grid && mode === "both") kept = unmarkNumbers(grid, crossed, undone);
+  }
+  const result = applyMasterCalls({
+    grid,
+    crossed: kept,
+    called,
+    lastHandledIndex: cursor,
+    manualUnticks: unticks,
+    mode,
+  });
+  return {
+    crossed: result.crossed,
+    lastHandledIndex: result.lastHandledIndex,
+    undone,
+    unmarked: kept !== crossed,
+  };
 }

@@ -8,12 +8,15 @@
         <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
-    <!-- Launch theme: API 31+ system splash via core-splashscreen; the
-         android:background item is the compat splash for API < 31. -->
-    <style name="Theme.Loto.Splash" parent="Theme.SplashScreen">
+    <!-- Launch theme: the system splash on API 31+; below that,
+         Theme.SplashScreen draws the same background and icon as its
+         windowBackground. Never set android:background here: it stays in the
+         activity theme, and every dialog window would paint it. -->
+    <style name="Theme.Loto.Splash" parent="Theme.SplashScreen.IconBackground">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <!-- The lettering is cream, so it needs its own disc on the light page. -->
+        <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
         <item name="postSplashScreenTheme">@style/Theme.Loto</item>
-        <item name="android:background">@drawable/splash</item>
     </style>
 </resources>
