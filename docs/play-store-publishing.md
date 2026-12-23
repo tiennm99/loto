@@ -5,9 +5,9 @@ AAB/APK, attaches both to a GitHub Release, and uploads the AAB to the Play
 Console **closed testing track** automatically. Driven by
 [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml).
 
-Verified working: tag `v0.0.2` (2026-08-05) built, released, and uploaded
-end-to-end. Uploads targeted the internal track until v0.1.1; from v0.1.2 the
-workflow publishes to `alpha`, the closed-testing track.
+The listing texts, graphics, screenshots and promo video are in
+[`store/`](../store). The workflow uploads only the app bundle, so everything
+in `store/` is entered in Play Console by hand.
 
 ## Prerequisites (one-time, manual)
 
@@ -17,8 +17,10 @@ These cannot be automated:
 2. App entry created with package name `com.miti99.loto`
 3. **First AAB uploaded manually** to the Internal Testing track via the Play
    Console UI — Google requires the first upload to be manual
-4. Store listing completed (icon, screenshots, descriptions, content rating,
-   privacy policy URL, data safety form)
+4. Store listing completed from [`store/`](../store), and the App content
+   forms (privacy policy URL, content rating, data safety and the others). The
+   privacy policy is `/privacy` on the web app:
+   `https://tiennm99.github.io/loto/privacy`
 
 ## Signing secrets (required for any release build)
 
@@ -156,18 +158,18 @@ work before Play setup is finished.
    tag's `versionCode` is not higher than the previous release tag's):
 
    ```kotlin
-   versionCode = 8          // must increase every release
-   versionName = "0.2.1"    // should match the tag
+   versionCode = 10         // must increase every release
+   versionName = "0.3.0"    // should match the tag
    ```
 
 2. Commit, push, tag:
 
    ```bash
    git add android/app/build.gradle.kts
-   git commit -m "chore(android): bump version to 0.2.1 (versionCode 8)"
+   git commit -m "chore(android): bump version to 0.3.0 (versionCode 10)"
    git push origin main
-   git tag v0.2.1
-   git push origin v0.2.1
+   git tag v0.3.0
+   git push origin v0.3.0
    ```
 
 3. Watch and verify:
@@ -175,8 +177,11 @@ work before Play setup is finished.
    ```bash
    gh run list -R tiennm99/loto --workflow android-release.yml --limit 1
    gh run watch <run-id> -R tiennm99/loto --exit-status
-   gh release view v0.0.3 -R tiennm99/loto
+   gh release view v0.3.0 -R tiennm99/loto
    ```
+
+The workflow sends no release notes to Play. Add them in Play Console from
+`store/listing/<locale>/release-notes.txt` when preparing a release there.
 
 Promotion beyond closed testing (open → production) stays manual in the Play
 Console UI, or change `tracks:` in `android-release.yml` to automate further.
@@ -193,29 +198,30 @@ application.**
 
 What counts:
 
-- "Opted in" means the tester accepted the invite *and* installed the
-  build under the matching Google account. Invited-but-never-installed
-  does not count.
-- Real devices and genuine accounts only. Emulators and duplicate
-  accounts do not count.
+- The [official page](https://support.google.com/googleplay/android-developer/answer/14151465)
+  counts testers who are opted in to the closed test. An invitation alone is
+  not an opt-in. The page sets no rule about installing the build or about
+  emulators, but it does expect testers to use the app.
 - The 14 days must be unbroken. A tester who opts out mid-window stops
-  counting, and re-opting in restarts their 14-day clock. Dropping to 11
-  resets the window — 12 is the floor, not a safe target. Recruit spares.
-- Since April 2026 Play also rejects applications for weak engagement.
-  The form asks whether testers exercised all features and how their
+  counting, and re-opting in restarts their 14-day clock. 12 is the floor,
+  not a safe target. Recruit spares.
+- Weak tester engagement is a reason Play gives for asking for more testing.
+  The form asks whether testers used all features and how their
   usage compared to expected production behaviour, plus a summary of
   their feedback. Collect that feedback as the test runs; it is painful
   to reconstruct afterwards.
 
-Review of the production application typically takes up to 7 days.
+Review of the production application usually takes 7 days or less.
+
+The first production release goes to every user in the chosen countries at
+once. [Staged rollouts](https://support.google.com/googleplay/android-developer/answer/6346149)
+work only for later updates.
 
 **CI publishes straight to the closed test.** `android-release.yml`
 uploads to `tracks: alpha`, so every tagged release reaches the testers
 whose opt-ins count toward the 14-day window. This matters because
 internal testing is a separate track that does **not** count toward the
-requirement — only a closed test does. Builds tagged before v0.1.2 went
-to the internal track and need promoting by hand if they are wanted in
-the closed test.
+requirement — only a closed test does.
 
 An unknown track id fails the upload step with `Track(s) "..." could not
 be found. Available tracks are: [...]` rather than publishing somewhere

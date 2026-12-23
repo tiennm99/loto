@@ -5,38 +5,23 @@ Open work for `web/` (SvelteKit PWA, deployed to GitHub Pages at the
 
 ## Highest leverage (start here)
 
-### Android device QA
+### Android checks on a real device
 
-The acceptance spec for the native rewrite's release QA
-(`plans/260831-1131-native-android-rewrite/phase-10-qa-and-release.md`).
-Every item is device/emulator-only.
+An emulator cannot settle these.
 
-- [ ] Tap a cell → vibrates; system "remove animations" → silent.
-- [ ] Auto-call 3+ min untouched → screen stays lit. Stop → sleeps normally.
-- [ ] Background during auto-call, return → still lit.
-- [ ] Finish a round (remaining 0) → lock releases.
-- [ ] Back with bingo modal open → modal closes, app stays.
-- [ ] Back with settings open → sheet closes.
-- [ ] Back at root → Vietnamese exit dialog; "Ở lại" keeps state.
-- [ ] System font 200% → grid intact and its digits unchanged (they are
-      sized from the cell); Settings → Cỡ chữ bảng resizes; survives reload.
-- [ ] Gesture nav + status bar clear of the settings gear and footer.
-- [ ] Volume rocker during a call → media slider.
-- [ ] Launcher shows `Lô tô` with the brand icon; themed-icon mode tints it.
-- [ ] Cold start in dark mode → dark splash, no white flash.
-- [ ] Offline: airplane mode, kill app, relaunch — fully functional.
-- [ ] Audio: draw a number → Vietnamese voice plays; both voices switch
-      correctly (`hoai-my` ↔ `nam-minh`); rapid draws cut each other off;
-      chờ + number plays gaplessly when the setting is on.
-      v0.2.1 moved the clips to the assets root (paths lost the `audio/`
-      prefix); CI built and tested it, but playback is unconfirmed on a
-      device.
+- [ ] Launcher drawer shows `Lô tô` with the brand icon; themed-icon mode
+      tints it.
+- [ ] Audio by ear: a drawn number plays in Vietnamese; both voices switch
+      (`hoai-my` ↔ `nam-minh`); rapid draws cut each other off; Chờ + number
+      has no awkward pause when the setting is on.
 - [ ] Audio focus: playback layers over background music without pausing
       it (decided: no focus request — see `ExoVoicePlayer`); incoming
       call behaves normally.
-- [ ] Sideload onto real devices (API 24, 31, 36) and BlueStacks.
-- [ ] Store listing assets: feature graphic 1024×500, 2–8 phone
-      screenshots, short (≤80) and full (≤4000) descriptions.
+- [ ] "Cỡ chữ bảng" survives closing and reopening the app.
+- [ ] TalkBack: mark a card, draw and take back a number, read the Kinh
+      dialog.
+- [ ] Sideload onto real devices (API 24, 31, 36) and BlueStacks. On API
+      24–30 also check the launch splash.
 
 ### Play production access (status unrecorded)
 
@@ -44,16 +29,15 @@ Every item is device/emulator-only.
 could have closed around 2026-09-02 if opt-ins never dropped below 12.
 Whether the production-access application was filed or granted is not
 recorded here — check Play Console and record the outcome. The
-application asks for tester feedback and the features they exercised;
-Play has been rejecting thin engagement since April 2026.
+application asks for tester feedback and the features they exercised, and
+Play may ask for more testing when engagement is thin.
 
 - [ ] Record the production-access outcome (applied / granted / window
       reset).
 
 Delivery is wired: `android-release.yml` uploads to `tracks: alpha`, the
-closed track, as of 2026-08-20. Tagged releases now reach the testers
-directly. v0.1.1 and earlier went to the internal track — promote them by
-hand if any is wanted in the closed test. See
+closed track, so tagged releases reach the testers directly. The listing
+texts and graphics to enter in Play Console are in [`store/`](store). See
 `docs/play-store-publishing.md` → "Closed testing → production access".
 
 ### PWA install verification (manual, post-deploy)
@@ -137,7 +121,6 @@ iOS Safari; no code.
 ## New features (parking lot)
 
 - Multiple cards per player.
-- Long-press hero to undo last call (master).
 - Spacebar to draw next number (master power-user shortcut).
 - Internationalization (English UI). Vi default; en strings in a flat
   map. Maybe pick `paraglide-js` or roll our own minimal map.
@@ -149,3 +132,6 @@ iOS Safari; no code.
   for board digits, which do not follow the system font.
 - The exit confirm fires at root regardless of round state. Worth
   gating on "is a round live" so an idle app just exits?
+- The screen stays on for any unfinished host round, also after "Dừng" and
+  before the first draw. Keep that, or let it sleep some minutes after the
+  last draw? A change applies to `web/` too.

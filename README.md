@@ -11,6 +11,7 @@ Live: [tiennm99.github.io/loto](https://tiennm99.github.io/loto)
 |------|------------|
 | [`web/`](web) | SvelteKit static app — the game itself. npm, Vitest, deployed to GitHub Pages and Firebase Hosting. |
 | [`android/`](android) | Native Kotlin + Jetpack Compose app at feature parity with `web/`. Pure Gradle — no Node. |
+| [`store/`](store) | Google Play listing: texts, graphics, screenshots, promo video and their sources. |
 
 The two apps share the voice clips: the Android build mounts
 `web/static/audio/` straight into the APK's assets, so the MP3s exist once in
