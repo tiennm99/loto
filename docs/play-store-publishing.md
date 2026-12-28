@@ -35,12 +35,12 @@ Encode the keystore:
 
 ```bash
 # bash / Git Bash
-base64 -w0 miti99-apps.p12 | gh secret set KEYSTORE_BASE64 -R tiennm99/loto
+base64 -w0 mitiapps.p12 | gh secret set KEYSTORE_BASE64 -R tiennm99/loto
 ```
 
 ```powershell
 # PowerShell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\miti99-apps.p12")) |
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\mitiapps.p12")) |
   gh secret set KEYSTORE_BASE64 -R tiennm99/loto
 ```
 
