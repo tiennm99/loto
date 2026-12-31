@@ -25,17 +25,18 @@ An emulator cannot settle these.
 
 ### Google Play production release
 
-Production access was applied for on 2026-12-23, after an earlier
-application was answered with "requires more testing" on 2026-10-13. Google
-replies by email, usually within 7 days. The new store listing, target age
-(16 and over), privacy policy URL and content rating (playable bingo, no
-cash rewards) went in for review the same day. 0.3.0 is on the closed track.
+Google answered the application of 2026-12-23 with "requires more testing" on
+2026-12-25, as it did the one before on 2026-10-13. It asks for at least 12
+testers opted in to the closed test for 14 more days from that review. On
+2026-12-31 Play Console counted 12 testers, opted in for 6 days in a row, so
+the earliest next application is around 2027-01-08. The store listing is
+published, and 0.3.1 (the same app as 0.3.0) was sent to the closed track.
 
-- [ ] Check in Play Console → Publishing overview that the automatic checks
-      passed and the store changes were approved.
-- [ ] Until Google answers: keep at least 12 testers opted in, ask them to
-      play 0.3.0 with sound on, and write down their feedback with dates.
-      Another application needs it if Google asks for more testing.
+- [ ] Recruit a few spare testers: 12 is the minimum, so one leaving breaks
+      the 14 days.
+- [ ] Ask the testers to play with sound on, and write down their feedback
+      with dates. The application asks for it.
+- [ ] Apply again when Play Console → Dashboard shows the 14 days as met.
 - [ ] When access is granted: finish the device checks above, then promote
       the tested release to production by hand and choose the countries. The
       first production release cannot be staged. Paste the notes from
