@@ -91,18 +91,36 @@ gcloud iam service-accounts create play-publisher \
   --display-name "Play Store publisher (CI)"
 ```
 
-### Step 3 — Download a JSON key
+### Step 3 — Let tags of this repo act as the service account
 
-1. On the service account row → **⋮ → Manage keys** (or the **Keys** tab) →
-   **Add Key → Create new key → JSON → Create**. The file downloads once and
-   cannot be re-downloaded — treat it like a password.
-2. Keep it **outside the repo** (e.g. `~/secrets/`). It goes into a GitHub
-   secret in Step 5 and can be deleted locally afterwards.
+Workload Identity Federation gives a release run short-lived access, so there
+is no key to store or leak. A pool and its provider can serve several repos;
+the condition lets in only tags of repos of one owner, and the binding only
+this repo. Find the ids with `gh api repos/OWNER/REPO --jq '.id, .owner.id'`.
 
 ```bash
-gcloud iam service-accounts keys create service-account.json \
-  --iam-account play-publisher@loto-play-publishing.iam.gserviceaccount.com
+P=your-gcp-project
+SA=play-publisher@$P.iam.gserviceaccount.com
+OWNER_ID=your-github-owner-id
+REPO_ID=your-github-repo-id
+gcloud services enable iam.googleapis.com iamcredentials.googleapis.com \
+  sts.googleapis.com --project=$P
+gcloud iam workload-identity-pools create github --project=$P --location=global
+gcloud iam workload-identity-pools providers create-oidc github \
+  --project=$P --location=global --workload-identity-pool=github \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+  --attribute-condition="assertion.repository_owner_id == '$OWNER_ID' && assertion.ref_type == 'tag'"
+N=$(gcloud projects describe $P --format='value(projectNumber)')
+gcloud iam service-accounts add-iam-policy-binding $SA --project=$P \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$N/locations/global/workloadIdentityPools/github/attribute.repository_id/$REPO_ID"
+gcloud iam workload-identity-pools providers describe github --project=$P \
+  --location=global --workload-identity-pool=github --format='value(name)'
 ```
+
+The last command prints the name of the provider for Step 5. The email of the
+service account is in `android-release.yml`.
 
 ### Step 4 — Add the service account to Play Console
 
@@ -132,23 +150,17 @@ Propagation is usually instant, but the very first API call can take up to
 ~24 h after the account's first-ever manual upload; if the workflow fails
 with a 401/403 right after setup, wait and re-run before changing anything.
 
-### Step 5 — Store the JSON as a GitHub secret
+### Step 5 — Name the provider in the repo
 
-Name it `PLAY_SERVICE_ACCOUNT_JSON`:
+Set the repository variable `PLAY_IDENTITY_PROVIDER` (it is not a secret):
 
 ```bash
-# bash / Git Bash
-gh secret set PLAY_SERVICE_ACCOUNT_JSON -R tiennm99/loto < path/to/service-account.json
+gh variable set PLAY_IDENTITY_PROVIDER -R tiennm99/loto \
+  --body projects/NUMBER/locations/global/workloadIdentityPools/github/providers/github
 ```
 
-```powershell
-# PowerShell — '<' redirection is NOT supported, pipe instead:
-Get-Content -Raw C:\path\to\service-account.json |
-  gh secret set PLAY_SERVICE_ACCOUNT_JSON -R tiennm99/loto
-```
-
-The workflow is gated on this secret: if it is missing, the Play upload step
-skips silently and the run still produces a GitHub Release. This means tags
+The workflow is gated on this variable: if it is missing, the Play upload
+is skipped and the run still produces a GitHub Release. This means tags
 work before Play setup is finished.
 
 ## Cutting a release
@@ -232,11 +244,12 @@ unintended, so a typo here is loud, not silent.
 - **Play upload fails with duplicate versionCode** — `versionCode` in
   `android/app/build.gradle.kts` was not bumped before tagging (the
   workflow's guard step should have caught this before the build).
-- **`The '<' operator is reserved for future use`** — PowerShell does not
-  support `<` input redirection; use the `Get-Content -Raw ... |` form above.
-- **Play upload step skipped** — `PLAY_SERVICE_ACCOUNT_JSON` secret is not
-  set (check `gh secret list -R tiennm99/loto`), or was set after the run
+- **Play upload step skipped** — the variable `PLAY_IDENTITY_PROVIDER` is not
+  set (check `gh variable list -R tiennm99/loto`), or was set after the run
   started.
+- **Sign-in to Google Cloud fails** — the run was not started by a tag, or
+  the repo id in the binding of Step 3 is not the one of this repo. A new
+  pool or binding can take a few minutes to work.
 - **Play upload fails with 401/403** — either the service account was not
   invited in Play Console (Step 4), the app was not added under its App
   permissions, or the Play Developer API access has not finished propagating
